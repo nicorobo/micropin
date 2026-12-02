@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { pinPageSchema, pinSchema } from "../shared/api";
+import { inspectResponseSchema, pinPageSchema, pinSchema } from "../shared/api";
+import { liveProviderSamples } from "./check-providers";
 
 const mode = process.argv[2] ?? "local";
 if (mode !== "local" && mode !== "s3") throw new Error("Pass local or s3.");
@@ -143,6 +144,67 @@ async function expectStored(
   }
 }
 
+async function saveLiveImports(origin: string) {
+  const samples = [
+    ...liveProviderSamples,
+    ["W3C image picker", "https://www.w3.org/People/Berners-Lee/"],
+  ];
+  for (const [label, url] of samples) {
+    const json = { Origin: origin, "Content-Type": "application/json" };
+    const inspection = inspectResponseSchema.parse(
+      await (
+        await read(`${origin}/api/imports/inspect`, {
+          method: "POST",
+          headers: json,
+          body: JSON.stringify({ url }),
+        })
+      ).json(),
+    );
+    const candidateId =
+      label === "W3C image picker"
+        ? inspection.candidates[0]?.id
+        : inspection.selectedCandidateId;
+    if (label === "W3C image picker")
+      assert.equal(inspection.selectedCandidateId, null);
+    assert(candidateId, `${label}: expected a usable artwork candidate`);
+    const pin = pinSchema.parse(
+      await (
+        await read(`${origin}/api/pins`, {
+          method: "POST",
+          headers: { ...json, "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({ importId: inspection.importId, candidateId }),
+        })
+      ).json(),
+    );
+    const source = await read(origin + pin.media.original.url);
+    assert.equal(pin.sourceUrl, url);
+    assert.equal(source.headers.get("Content-Type"), pin.media.original.mime);
+    assert.equal(
+      (await source.arrayBuffer()).byteLength,
+      pin.media.original.bytes,
+    );
+    for (const thumbnail of pin.media.thumbnails) {
+      const image = await read(origin + thumbnail.url);
+      assert.equal(image.headers.get("Content-Type"), "image/avif");
+      const info = await sharp(
+        Buffer.from(await image.arrayBuffer()),
+      ).metadata();
+      assert.equal(info.compression, "av1");
+      assert.equal(
+        Math.max(info.width, info.height),
+        Math.max(thumbnail.width, thumbnail.height),
+      );
+    }
+    console.log(
+      `Compose live import: ${label} saved with its source, original and both AVIF sizes`,
+    );
+    await read(`${origin}/api/pins/${pin.id}`, {
+      method: "DELETE",
+      headers: { Origin: origin },
+    });
+  }
+}
+
 try {
   if (mode === "s3") {
     exec([
@@ -204,6 +266,8 @@ try {
     }),
   });
   await expectStored(pin, origin, bytes);
+
+  if (process.argv.includes("--live-imports")) await saveLiveImports(origin);
 
   compose(project, ["restart"]);
   compose(project, ["up", "-d", "--wait"]);

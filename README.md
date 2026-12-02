@@ -84,4 +84,4 @@ Use Bun 1.4.5. Run `bun install --frozen-lockfile`, then `bun run dev` to serve 
 - `bun scripts/smoke-compose.ts local` verifies a fresh Compose install, restart, backup, and restore.
 - `bun scripts/smoke-compose.ts s3` runs the same checks against a temporary RustFS service and separate buckets. It requires the AWS CLI.
 - `bun scripts/check-s3.ts` verifies write, stream, and delete in a configured S3 test bucket.
-- `bun scripts/check-providers.ts` runs live Spotify and Bandcamp checks. CI uses deterministic provider fixtures.
+- `bun scripts/check-providers.ts` runs live Spotify and Bandcamp checks. To save and remove live samples in an isolated Compose install, run `bun scripts/smoke-compose.ts local --live-imports`. CI uses deterministic provider fixtures.
