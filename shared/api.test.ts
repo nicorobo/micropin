@@ -3,6 +3,7 @@ import {
   apiErrorSchema,
   inspectResponseSchema,
   normalizeTag,
+  pageQuerySchema,
   pinPageSchema,
   sourceUrlSchema,
   tagListSchema,
@@ -25,6 +26,11 @@ test("all sample responses satisfy the shared schemas", () => {
 
 test("tag normalization folds case, spacing and compatibility characters", () => {
   expect(normalizeTag("  Ａlbum   Art ")).toBe("album art");
+});
+
+test("filters accept normalized forms that are longer than the display label", () => {
+  const name = normalizeTag("㍿".repeat(48));
+  expect(pageQuerySchema.parse({ tags: [name] }).tags).toEqual([name]);
 });
 
 test("source links accept HTTP(S) without credentials", () => {

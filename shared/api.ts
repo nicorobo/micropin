@@ -18,6 +18,7 @@ export const sourceUrlSchema = z
     const url = URL.parse(value);
     return Boolean(url && !url.username && !url.password);
   }, "Use a public HTTP or HTTPS URL without credentials.");
+export const tagNameSchema = z.string().trim().min(1).max(1024);
 export const tagLabelSchema = z.string().trim().min(1).max(48);
 export const tagLabelsSchema = z.array(tagLabelSchema).max(20);
 export function normalizeTag(label: string): string {
@@ -30,7 +31,10 @@ export const imageMimeSchema = z.enum([
   "image/avif",
 ]);
 export const providerSchema = z.enum(["spotify", "bandcamp", "web", "image"]);
-export const tagSchema = z.object({ name: z.string(), label: tagLabelSchema });
+export const tagSchema = z.object({
+  name: tagNameSchema,
+  label: tagLabelSchema,
+});
 export const mediaSchema = z.object({
   original: z.object({
     url: apiPath,
@@ -75,7 +79,7 @@ export const pageQuerySchema = z.object({
     .min(1)
     .max(MAX_PAGE_SIZE)
     .default(DEFAULT_PAGE_SIZE),
-  tags: tagLabelsSchema.default([]),
+  tags: z.array(tagNameSchema).max(20).default([]),
 });
 export const pinUpdateSchema = z
   .object({
