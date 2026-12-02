@@ -2,6 +2,9 @@ node_modules/
 dist/
 data/
 .env
+.env.*
+!.env.example
+micropin-data*.tar*
 playwright-report/
 test-results/
 .DS_Store

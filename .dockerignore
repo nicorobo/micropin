@@ -3,5 +3,7 @@ node_modules
 dist
 data
 .env
+.env.*
+micropin-data*.tar*
 playwright-report
 test-results

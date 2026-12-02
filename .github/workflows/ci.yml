@@ -19,6 +19,6 @@ jobs:
           name: playwright-results
           path: test-results/
           if-no-files-found: ignore
-      - run: docker build -t micropin:local .
+      - run: docker compose build
       - run: bun scripts/smoke-compose.ts local
       - run: bun scripts/smoke-compose.ts s3

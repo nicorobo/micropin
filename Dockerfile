@@ -3,7 +3,9 @@ FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-debian AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
-COPY . .
+COPY tsconfig.json vite.config.ts ./
+COPY shared shared
+COPY web web
 RUN bun run build
 
 FROM oven/bun:1.4.5-debian

@@ -1,5 +1,6 @@
 services:
   micropin:
+    build: .
     image: ${MICROPIN_IMAGE:-micropin:local}
     restart: unless-stopped
     ports:

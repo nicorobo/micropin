@@ -1,28 +1,32 @@
 # Micropin
 
-Micropin is a private image board for one owner. Drop images onto the board or paste links to collect artwork, then add notes and tags. Uploaded originals and saved link artwork are served from your Micropin storage.
+Micropin is a private, self-hosted image board for one person. Drop in images or paste links, then organize your pins with notes and tags. Micropin keeps the original images and serves its own thumbnails.
 
-## Run with Docker Compose
+## Run on a homeserver
 
-Keep [compose.yaml](./compose.yaml) on your host. Use a Micropin image for your CPU architecture. With a registry image, set `MICROPIN_IMAGE` to its full tag in the Compose directory's `.env` file. From a source checkout you can build the default tag once:
+Use Docker Engine 28 or newer with Docker Compose. Older versions can expose loopback ports to other devices on the same network. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
-```sh
-docker build -t micropin:local .
-```
-
-Then start Micropin:
+Copy or clone the repository to your server and run this from the project folder:
 
 ```sh
-docker compose up -d
+docker compose up --build --pull never --wait
 ```
 
-Open [Micropin](http://127.0.0.1:3000). One container serves the board, API, and images. The Compose volume `micropin-data` holds SQLite and local images. Keep that volume between upgrades. Set `MICROPIN_PORT` to change the loopback port.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) on the server. From your own computer, forward the port over SSH and open the same address:
 
-### Remote access
+```sh
+ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 user@homeserver
+```
 
-Keep the Compose port on loopback. To reach Micropin remotely, run an authenticated HTTPS reverse proxy on the host. Configure the proxy to require authentication across the entire site, preserve the request `Host`, and permit uploads of at least 21 MiB. Set `PUBLIC_ORIGIN` in `.env` to the exact browser origin, such as `https://pins.example.com`. The app checks the incoming host and requires a matching origin for writes. CLI clients can pass `-H 'Origin: http://127.0.0.1:3000'` for a default local installation.
+The `micropin-data` volume stores the board's SQLite database and, by default, its images. Copy [`.env.example`](.env.example) to `.env` if you want to change settings such as `MICROPIN_PORT`. If startup fails, check `docker compose logs micropin`.
 
-For example, with Caddy running on the same host, generate a password hash with `caddy hash-password` and substitute the name and hash in this site block:
+If you have a registry image, you can deploy with just [`compose.yaml`](compose.yaml). Set `MICROPIN_IMAGE` in `.env` to its full versioned tag and run `docker compose up --no-build --wait`.
+
+### Access by domain
+
+Micropin has no built-in login. Keep its port bound to loopback and put an authenticated HTTPS reverse proxy in front of the entire site, including the API and images. Set `PUBLIC_ORIGIN=https://pins.example.com` in `.env`, then run `docker compose up --wait`. The proxy must preserve the browser's `Host` header and allow request bodies of at least 21 MiB.
+
+For example, with Caddy on the same host, generate a hash with `caddy hash-password` and use a site block like this:
 
 ```caddy
 pins.example.com {
@@ -33,51 +37,41 @@ pins.example.com {
 }
 ```
 
-### S3-compatible storage
+### Optional S3 storage
 
-Create a private bucket and give Micropin credentials with permission to put, get, and delete its objects. Set these variables in `.env` and recreate the app with `docker compose up -d`:
+Set `STORAGE_DRIVER=s3` in `.env` and fill in the S3 settings from [`.env.example`](.env.example). Use a private bucket and credentials that can put, get, and delete its objects. Set `S3_ENDPOINT` for a custom provider or leave it unset for AWS. For a custom endpoint using `S3_ADDRESSING_STYLE=virtual`, include the bucket in the endpoint hostname.
 
-| Variable                                   | Value                                                                                                    |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `STORAGE_DRIVER`                           | `s3`                                                                                                     |
-| `S3_BUCKET`                                | Private bucket name                                                                                      |
-| `S3_REGION`                                | Bucket region, for example `us-east-1`                                                                   |
-| `S3_ENDPOINT`                              | Custom endpoint reachable from the container. AWS can infer the endpoint from the region.                |
-| `S3_ADDRESSING_STYLE`                      | `path` (default) or `virtual`. For a custom virtual-hosted endpoint, include the bucket in the hostname. |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Bucket credentials                                                                                       |
-| `S3_SESSION_TOKEN`                         | Session token when the credentials require one                                                           |
+SQLite stays in the Compose volume. If you switch storage backends, stop Micropin and copy all media to the new backend with the same object keys before restarting.
 
-SQLite stays in the local Compose volume. Use the same backend configuration across container replacements. To move existing media to another backend, stop Micropin and copy every media object with its original key before starting with the new configuration.
+## Back up, restore, and upgrade
 
-## Backup and recovery
-
-Stop Micropin so the database and images capture the same point in time. Archive its whole persistent volume, then start it again once the backup is complete:
+Stop Micropin and archive the entire volume. If you use S3, also snapshot or copy the matching bucket contents before restarting.
 
 ```sh
 docker compose stop micropin
-docker compose run --rm --no-deps -T --entrypoint tar micropin -C /data -cf - . > micropin-data.tar
-docker compose up -d
+docker compose run --rm --no-deps -T --entrypoint tar micropin -C /data -cf - . > ../micropin-data.tar
+docker compose up --wait
 ```
 
-For S3, also make a complete snapshot or copy of the bucket objects before starting the app again. For example, with separate backup credentials and the AWS CLI, `aws s3 sync s3://YOUR-BUCKET ./micropin-objects` makes a file copy. For custom endpoints, pass `--endpoint-url`. Use an empty backup directory for each snapshot.
+Keep the archive private and save your `.env` separately. To move a board from a local Bun install, stop it and run `tar -C data -cf ../micropin-data.tar .`. Use your configured `DATA_DIR` if you changed it.
 
-To restore into a fresh volume, use a new Compose project name and an available port. In S3 mode, copy the matching objects into a private destination bucket with the same object keys and configure its credentials before startup.
+On the target server, run `docker compose build` for a source checkout or `docker compose pull` for a registry image. Restore into a fresh volume:
 
 ```sh
-MICROPIN_PORT=3001 docker compose -p micropin-restored run --rm --no-deps -T --entrypoint tar micropin -C /data -xf - < micropin-data.tar
-MICROPIN_PORT=3001 docker compose -p micropin-restored up -d
+docker compose run --rm --no-deps -T --entrypoint tar micropin -C /data -xf - < ../micropin-data.tar
+docker compose up --wait
 ```
 
-Open the restored board, check the latest notes and tags, and open an original from an existing pin. Keep the archived data until you verify the restore.
+To test a restore alongside the original, use `docker compose -p micropin-restored` and set `MICROPIN_PORT=3001` for both commands.
 
-## Development and verification
+For S3, restore the matching objects into a private destination bucket with their original keys and configure it before starting the restored board. Open the board and check that your pins, notes, tags, and original images are there.
 
-Use Bun 1.4.5. Run `bun install --frozen-lockfile`, then `bun run dev` to serve the development UI at [localhost:5173](http://localhost:5173).
+To upgrade, back up first and keep the same Compose project name and volume. Check out the new version and rerun the source startup command, or update `MICROPIN_IMAGE` and rerun the registry startup command.
 
-- `bun run check` runs formatting, TypeScript, unit and integration tests, and the production build.
-- `bunx playwright install chromium` installs the browser for `bun run test:e2e`.
-- `docker build -t micropin:local .` verifies AVIF encoding in the runtime image.
-- `bun scripts/smoke-compose.ts local` verifies a fresh Compose install, restart, backup, and restore.
-- `bun scripts/smoke-compose.ts s3` runs the same checks against a temporary RustFS service and separate buckets. It requires the AWS CLI.
-- `bun scripts/check-s3.ts` verifies write, stream, and delete in a configured S3 test bucket.
-- `bun scripts/check-providers.ts` runs live Spotify and Bandcamp checks. To save and remove live samples in an isolated Compose install, run `bun scripts/smoke-compose.ts local --live-imports`. CI uses deterministic provider fixtures.
+## Develop
+
+Use Bun 1.4.5. Run `bun install --frozen-lockfile`, then `bun run dev` and open [http://localhost:5173](http://localhost:5173).
+
+- `bun run check` checks formatting, types, tests, and the production build.
+- `bunx playwright install chromium` prepares the browser for `bun run test:e2e`.
+- After `docker compose build`, `bun scripts/smoke-compose.ts local` verifies a fresh install, restart, and restore. Use `s3` in place of `local` to test with RustFS and the AWS CLI.

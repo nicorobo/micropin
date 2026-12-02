@@ -17,7 +17,7 @@ export default defineConfig({
   webServer: process.env.MICROPIN_TEST_BASE_URL
     ? undefined
     : {
-        command: "bun run dev:web --port 5175 --strictPort",
+        command: "bun run dev:web --port 5175 --strictPort --bypass-lock",
         url: baseURL,
         reuseExistingServer: !process.env.CI,
       },
