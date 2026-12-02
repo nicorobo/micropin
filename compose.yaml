@@ -1,0 +1,37 @@
+services:
+  micropin:
+    image: ${MICROPIN_IMAGE:-micropin:local}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MICROPIN_PORT:-3000}:${MICROPIN_PORT:-3000}"
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${MICROPIN_PORT:-3000}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      DATA_DIR: /data
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      S3_ADDRESSING_STYLE: ${S3_ADDRESSING_STYLE:-path}
+      S3_BUCKET:
+      S3_ENDPOINT:
+      S3_REGION:
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_SESSION_TOKEN:
+    volumes:
+      - micropin-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - 'const r = await fetch("http://127.0.0.1:" + process.env.PORT + "/api/health"); if (!r.ok) process.exit(1)'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    stop_grace_period: 1m
+
+volumes:
+  micropin-data:
