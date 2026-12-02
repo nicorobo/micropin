@@ -110,7 +110,7 @@ async function bestImages(
       });
       const candidate = await inspectImage(url, bytes, options.validateImage);
       if (
-        (!pickOne && Math.min(candidate.width, candidate.height) < 40) ||
+        Math.min(candidate.width, candidate.height) < (pickOne ? 24 : 40) ||
         seen.has(candidate.digest)
       )
         continue;
