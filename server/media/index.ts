@@ -313,6 +313,8 @@ export function createPinRoutes({
         if (prior.request_hash !== hash || prior.status === "deleting")
           throw idempotencyConflict();
         if (prior.status === "ready") return c.json(toPin(prior), 200);
+      } else if (store.hasRetiredKey(key)) {
+        throw idempotencyConflict();
       }
 
       const save = (async () => {
