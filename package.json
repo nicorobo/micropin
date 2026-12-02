@@ -1,0 +1,38 @@
+{
+  "name": "micropin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun run --parallel dev:api dev:web",
+    "dev:api": "bun --watch server/index.ts",
+    "dev:web": "bun --bun vite --host 127.0.0.1",
+    "build": "bun --bun vite build",
+    "start": "bun server/index.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run format:check && bun run typecheck && bun test && bun run build",
+    "test:e2e": "playwright test",
+    "check:avif": "bun scripts/check-avif.ts"
+  },
+  "dependencies": {
+    "hono": "4.13.23",
+    "ipaddr.js": "2.5.0",
+    "parse5": "8.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.2.3",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  }
+}

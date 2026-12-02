@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test";
+import {
+  apiErrorSchema,
+  inspectResponseSchema,
+  normalizeTag,
+  pinPageSchema,
+  sourceUrlSchema,
+  tagListSchema,
+} from "./api";
+import {
+  sampleExpired,
+  sampleInspection,
+  samplePage,
+  sampleTags,
+} from "./fixtures";
+
+test("all sample responses satisfy the shared schemas", () => {
+  expect(pinPageSchema.parse(samplePage)).toEqual(samplePage);
+  expect(inspectResponseSchema.parse(sampleInspection)).toEqual(
+    sampleInspection,
+  );
+  expect(tagListSchema.parse({ tags: sampleTags }).tags).toEqual(sampleTags);
+  expect(apiErrorSchema.parse(sampleExpired)).toEqual(sampleExpired);
+});
+
+test("tag normalization folds case, spacing and compatibility characters", () => {
+  expect(normalizeTag("  Ａlbum   Art ")).toBe("album art");
+});
+
+test("source links accept HTTP(S) without credentials", () => {
+  expect(sourceUrlSchema.safeParse("https://example.com/art").success).toBe(
+    true,
+  );
+  expect(
+    sourceUrlSchema.safeParse("https://user@example.com/art").success,
+  ).toBe(false);
+  expect(sourceUrlSchema.safeParse("javascript:alert(1)").success).toBe(false);
+});
