@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createHash } from "node:crypto";
 import {
+  bulkTagSchema,
   idempotencyKeySchema,
   importSelectionSchema,
   MAX_IMAGE_BYTES,
@@ -268,7 +269,7 @@ export function createPinRoutes({
     return c.json(store.list(limit, cursor, tags));
   });
 
-  routes.get("/tags", (c) => c.json({ tags: store.listTags() }));
+  routes.get("/tags", (c) => c.json(store.listTags()));
 
   routes.post(
     "/pins",
@@ -353,13 +354,23 @@ export function createPinRoutes({
     },
   );
 
+  routes.post("/pins/bulk-tag", jsonLimit, async (c) => {
+    const result = bulkTagSchema.safeParse(await readJson(c));
+    if (!result.success)
+      throw invalidRequest("Select at least one pin and provide a valid tag.");
+    const { pinIds, label } = result.data;
+    return c.json(store.addTagToPins(pinIds, label));
+  });
+
   routes.patch("/pins/:id", jsonLimit, async (c) => {
     const result = pinUpdateSchema.safeParse(await readJson(c));
     if (!result.success)
-      throw invalidRequest("Send a note or a list of up to 20 tags.");
-    const row = store.byId(c.req.param("id"));
-    if (row?.status !== "ready") throw missingPin();
-    return c.json(store.update(row.id, result.data));
+      throw invalidRequest(
+        "Send a note, a list of up to 20 tags, or tag changes.",
+      );
+    const pin = store.update(c.req.param("id"), result.data);
+    if (!pin) throw missingPin();
+    return c.json(pin);
   });
 
   routes.delete("/pins/:id", async (c) => {

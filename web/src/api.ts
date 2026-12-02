@@ -1,5 +1,6 @@
 import {
   apiErrorSchema,
+  bulkTagResponseSchema,
   inspectResponseSchema,
   pinPageSchema,
   pinSchema,
@@ -67,8 +68,8 @@ export function listPins(
   });
 }
 
-export async function listTags(signal: AbortSignal) {
-  return (await read(tagListSchema, "/api/tags", { signal })).tags;
+export function listTags(signal: AbortSignal) {
+  return read(tagListSchema, "/api/tags", { signal });
 }
 
 export function uploadPin(file: File, key: string, sourceUrl?: string) {
@@ -103,6 +104,14 @@ export function saveCandidate(
 
 export function updatePin(id: string, update: PinUpdate) {
   return read(pinSchema, `/api/pins/${id}`, json("PATCH", update));
+}
+
+export function addTagToPins(pinIds: string[], label: string) {
+  return read(
+    bulkTagResponseSchema,
+    "/api/pins/bulk-tag",
+    json("POST", { pinIds, label }),
+  );
 }
 
 export async function deletePin(id: string) {

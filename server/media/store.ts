@@ -1,12 +1,15 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import {
   idempotencyKeySchema,
+  MAX_PIN_TAGS,
   normalizeTag,
+  type BulkTagResponse,
   type Pin,
   type PinPage,
   type PinUpdate,
   type Provider,
   type Tag,
+  type TagWithCount,
 } from "../../shared/api";
 import { ApiFailure } from "../contracts";
 import type { PreparedImage } from "./image";
@@ -172,17 +175,26 @@ export class PinStore {
   }
 
   listTags() {
-    return this.db
-      .query<Tag, []>(
-        `
-      SELECT name, label FROM tags WHERE EXISTS (
-        SELECT 1 FROM pin_tags
-        JOIN pins ON pins.id = pin_tags.pin_id AND pins.status = 'ready'
-        WHERE pin_tags.tag_name = tags.name
-      ) ORDER BY name
-    `,
-      )
-      .all();
+    return this.db.transaction(() => {
+      const tags = this.db
+        .query<TagWithCount, []>(
+          `
+          SELECT tags.name, tags.label, count(*) AS pinCount
+          FROM tags
+          JOIN pin_tags ON pin_tags.tag_name = tags.name
+          JOIN pins ON pins.id = pin_tags.pin_id AND pins.status = 'ready'
+          GROUP BY tags.name, tags.label
+          ORDER BY tags.name
+        `,
+        )
+        .all();
+      const { totalPins } = this.db
+        .query<{ totalPins: number }, []>(
+          "SELECT count(*) AS totalPins FROM pins WHERE status = 'ready'",
+        )
+        .get()!;
+      return { tags, totalPins };
+    })();
   }
 
   reserve(
@@ -236,31 +248,87 @@ export class PinStore {
     return toPin(this.byId(id)!);
   }
 
+  private assignTag(id: string, { name, label }: Tag) {
+    this.db.run(
+      "INSERT INTO tags (name, label) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
+      [name, label],
+    );
+    this.db.run(
+      "INSERT INTO pin_tags (pin_id, tag_name) VALUES (?, ?) ON CONFLICT (pin_id, tag_name) DO NOTHING",
+      [id, name],
+    );
+  }
+
+  addTagToPins(ids: string[], label: string): BulkTagResponse {
+    const tag = { name: normalizeTag(label), label };
+    return this.db
+      .transaction(() => {
+        const now = new Date().toISOString();
+        const results = [...new Set(ids)].map(
+          (id): BulkTagResponse["results"][number] => {
+            const row = this.byId(id);
+            if (row?.status !== "ready") return { status: "missing", id };
+            const pin = toPin(row);
+            if (pin.tags.some(({ name }) => name === tag.name))
+              return { status: "already_tagged", pin };
+            if (pin.tags.length >= MAX_PIN_TAGS)
+              return { status: "at_limit", pin };
+            this.assignTag(id, tag);
+            this.db.run("UPDATE pins SET updated_at = ? WHERE id = ?", [
+              now,
+              id,
+            ]);
+            return { status: "added", pin: toPin(this.byId(id)!) };
+          },
+        );
+        return { results };
+      })
+      .immediate();
+  }
+
   update(id: string, update: PinUpdate) {
-    return this.db.transaction(() => {
-      if (update.note !== undefined) {
-        this.db.run("UPDATE pins SET note = ? WHERE id = ?", [update.note, id]);
-      }
-      if (update.tags !== undefined) {
-        this.db.run("DELETE FROM pin_tags WHERE pin_id = ?", [id]);
-        for (const label of update.tags) {
-          const name = normalizeTag(label);
-          this.db.run(
-            "INSERT INTO tags (name, label) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
-            [name, label],
-          );
-          this.db.run(
-            "INSERT INTO pin_tags (pin_id, tag_name) VALUES (?, ?) ON CONFLICT (pin_id, tag_name) DO NOTHING",
-            [id, name],
-          );
+    return this.db
+      .transaction(() => {
+        if (this.byId(id)?.status !== "ready") return null;
+        if (update.note !== undefined) {
+          this.db.run("UPDATE pins SET note = ? WHERE id = ?", [
+            update.note,
+            id,
+          ]);
         }
-      }
-      this.db.run("UPDATE pins SET updated_at = ? WHERE id = ?", [
-        new Date().toISOString(),
-        id,
-      ]);
-      return toPin(this.byId(id)!);
-    })();
+        if (update.tags !== undefined) {
+          this.db.run("DELETE FROM pin_tags WHERE pin_id = ?", [id]);
+          for (const label of update.tags) {
+            this.assignTag(id, { name: normalizeTag(label), label });
+          }
+        }
+        if (update.tagChanges) {
+          for (const name of new Set(
+            update.tagChanges.remove.map(normalizeTag),
+          )) {
+            this.db.run(
+              "DELETE FROM pin_tags WHERE pin_id = ? AND tag_name = ?",
+              [id, name],
+            );
+          }
+          for (const label of update.tagChanges.add) {
+            this.assignTag(id, { name: normalizeTag(label), label });
+          }
+        }
+        this.db.run("UPDATE pins SET updated_at = ? WHERE id = ?", [
+          new Date().toISOString(),
+          id,
+        ]);
+        const pin = toPin(this.byId(id)!);
+        if (update.tagChanges && pin.tags.length > MAX_PIN_TAGS)
+          throw new ApiFailure(
+            400,
+            "invalid_request",
+            `Each pin can have up to ${MAX_PIN_TAGS} tags.`,
+          );
+        return pin;
+      })
+      .immediate();
   }
 
   markDeleting(id: string) {

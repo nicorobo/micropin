@@ -1,9 +1,9 @@
 import type { Provider } from "../../shared/api";
 import styles from "./Board.module.css";
 
-type Props = { url: string; provider?: Provider | null; compact?: boolean };
+type Props = { url: string; provider?: Provider | null };
 
-export function SourceLink({ url, provider, compact }: Props) {
+export function SourceLink({ url, provider }: Props) {
   const service =
     provider === "spotify"
       ? "Spotify"
@@ -13,14 +13,14 @@ export function SourceLink({ url, provider, compact }: Props) {
   const label = service ? `Open in ${service}` : "Open source";
   return (
     <a
-      className={compact ? styles.attribution : styles.sourceLink}
+      className={styles.sourceLink}
       href={url}
       target="_blank"
       rel="noreferrer"
       aria-label={label}
       title={url}
     >
-      {compact ? service : label} <span aria-hidden="true">↗</span>
+      {label} <span aria-hidden="true">↗</span>
     </a>
   );
 }

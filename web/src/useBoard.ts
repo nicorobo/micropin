@@ -1,14 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   normalizeTag,
   tagNameSchema,
   type Pin,
   type PinPage,
-  type Tag,
+  type TagWithCount,
 } from "../../shared/api";
 import { errorMessage, listPins, listTags } from "./api";
 
 export const tagLimit = 20;
+
+export function countAssignedTags(pins: Pin[]) {
+  const counts = new Map<string, number>();
+  for (const pin of pins) {
+    for (const { name } of pin.tags)
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+}
 
 function readFilters() {
   const filters = new URLSearchParams(location.search).getAll("tag");
@@ -38,46 +47,98 @@ export function useFilters() {
   return { filters, changeFilters };
 }
 
-type Result = PinPage & { error: string; busy: boolean };
+type Result = PinPage & {
+  scope: string;
+  filters: string[];
+  through: Pin | undefined;
+  error: string;
+  busy: boolean;
+};
+
+function comparePins(left: Pin, right: Pin) {
+  if (left.createdAt !== right.createdAt)
+    return left.createdAt > right.createdAt ? -1 : 1;
+  if (left.id === right.id) return 0;
+  return left.id > right.id ? -1 : 1;
+}
+
+function applyChange(result: Result, id: string, pin: Pin | null): Result {
+  const index = result.pins.findIndex((item) => item.id === id);
+  const matches =
+    pin &&
+    result.filters.every((filter) =>
+      pin.tags.some(({ name }) => name === filter),
+    );
+  if (!pin || !matches) {
+    return index === -1
+      ? result
+      : {
+          ...result,
+          pins: result.pins.filter((item) => item.id !== id),
+        };
+  }
+  if (index !== -1) {
+    const pins = result.pins.slice();
+    pins[index] = pin;
+    return { ...result, pins };
+  }
+  // A matching edited pin can enter the loaded range without resetting the
+  // cursor. A pin beyond that range will be picked up by normal pagination.
+  const loadedAll = !result.busy && !result.error && !result.nextCursor;
+  if (loadedAll || (result.through && comparePins(pin, result.through) <= 0))
+    return { ...result, pins: [...result.pins, pin].sort(comparePins) };
+  return result;
+}
 
 export function usePins(filters: string[], revision: number) {
-  const [result, setResult] = useState<(Result & { scope: string }) | null>(
-    null,
-  );
-  const active = useRef<AbortController>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const active = useRef<{
+    controller: AbortController;
+    changes: Map<string, Pin | null>;
+  }>(null);
   const scope = JSON.stringify([revision, filters]);
   const current = result?.scope === scope ? result : null;
 
-  function request(cursor: string | null, previous: Pin[] = []) {
-    active.current?.abort();
+  function request(cursor: string | null, previous?: Result) {
+    active.current?.controller.abort();
     const controller = new AbortController();
-    active.current = controller;
-    setResult({
+    const changes = new Map<string, Pin | null>();
+    active.current = { controller, changes };
+    const initial: Result = {
       scope,
-      pins: previous,
+      filters,
+      pins: previous?.pins ?? [],
+      through: previous?.through,
       nextCursor: cursor,
       error: "",
       busy: true,
-    });
+    };
+    setResult(initial);
+
+    function finish(next: Result) {
+      if (controller.signal.aborted) return;
+      active.current = null;
+      for (const [id, pin] of changes) next = applyChange(next, id, pin);
+      setResult(next);
+    }
 
     void listPins(filters, cursor, controller.signal).then(
       (page) => {
-        if (controller.signal.aborted) return;
-        const seen = new Set(previous.map((pin) => pin.id));
-        setResult({
-          scope,
-          pins: [...previous, ...page.pins.filter((pin) => !seen.has(pin.id))],
+        const seen = new Set(initial.pins.map((pin) => pin.id));
+        finish({
+          ...initial,
+          pins: [
+            ...initial.pins,
+            ...page.pins.filter((pin) => !seen.has(pin.id)),
+          ],
+          through: page.pins.at(-1) ?? initial.through,
           nextCursor: page.nextCursor,
-          error: "",
           busy: false,
         });
       },
       (error: unknown) => {
-        if (controller.signal.aborted) return;
-        setResult({
-          scope,
-          pins: previous,
-          nextCursor: cursor,
+        finish({
+          ...initial,
           error: errorMessage(error),
           busy: false,
         });
@@ -87,38 +148,56 @@ export function usePins(filters: string[], revision: number) {
 
   useEffect(() => {
     request(null);
-    return () => active.current?.abort();
+    return () => active.current?.controller.abort();
   }, [scope]);
+
+  const applyPins = useCallback((pins: Pin[], removed: string[] = []) => {
+    const changes = new Map<string, Pin | null>();
+    for (const pin of pins) changes.set(pin.id, pin);
+    for (const id of removed) changes.set(id, null);
+    for (const [id, pin] of changes) active.current?.changes.set(id, pin);
+    setResult((previous) => {
+      if (!previous) return previous;
+      for (const [id, pin] of changes)
+        previous = applyChange(previous, id, pin);
+      return previous;
+    });
+  }, []);
+  const applyPin = useCallback((pin: Pin) => applyPins([pin]), [applyPins]);
+  const removePin = useCallback(
+    (id: string) => applyPins([], [id]),
+    [applyPins],
+  );
 
   return {
     pins: current?.pins ?? [],
     nextCursor: current?.nextCursor ?? null,
     error: current?.error ?? "",
     busy: current?.busy ?? true,
+    applyPin,
+    applyPins,
+    removePin,
     loadMore: () => {
-      if (
-        current?.nextCursor &&
-        !current.busy &&
-        !active.current?.signal.aborted
-      ) {
-        request(current.nextCursor, current.pins);
+      if (current?.nextCursor && !current.busy && !active.current) {
+        request(current.nextCursor, current);
       }
     },
-    retry: () => request(current?.nextCursor ?? null, current?.pins ?? []),
+    retry: () => request(current?.nextCursor ?? null, current ?? undefined),
   };
 }
 
 export function useTags(revision: number) {
-  const [result, setResult] = useState<{ tags: Tag[]; error: string }>({
-    tags: [],
-    error: "",
-  });
+  const [result, setResult] = useState<{
+    tags: TagWithCount[] | null;
+    totalPins: number | null;
+    error: string;
+  }>({ tags: null, totalPins: null, error: "" });
 
   useEffect(() => {
     const controller = new AbortController();
     void listTags(controller.signal).then(
-      (tags) => {
-        if (!controller.signal.aborted) setResult({ tags, error: "" });
+      (list) => {
+        if (!controller.signal.aborted) setResult({ ...list, error: "" });
       },
       (error: unknown) => {
         if (!controller.signal.aborted) {

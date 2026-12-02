@@ -4,21 +4,32 @@ import styles from "./Board.module.css";
 type Props = {
   title: string;
   wide?: boolean;
+  dismissOnBackdrop?: boolean;
+  busy?: boolean;
   onDismiss: () => void;
   returnFocus: HTMLElement | null;
   fallbackFocus: () => void;
   children: ReactNode;
 };
 
+function outsideDialog(dialog: HTMLDialogElement, x: number, y: number) {
+  const { left, right, top, bottom } = dialog.getBoundingClientRect();
+  return x < left || x >= right || y < top || y >= bottom;
+}
+
 export function Modal({
   title,
   wide,
+  dismissOnBackdrop = false,
+  busy = false,
   onDismiss,
   returnFocus,
   fallbackFocus,
   children,
 }: Props) {
   const element = useRef<HTMLDialogElement>(null);
+  const backdropPointer = useRef<{ id: number; x: number; y: number }>(null);
+  const backdropClick = useRef(false);
   const titleId = useId();
 
   useLayoutEffect(() => {
@@ -29,7 +40,12 @@ export function Modal({
       dialog.close();
       queueMicrotask(() => {
         if (document.querySelector("dialog[open]")) return;
-        if (returnFocus?.isConnected) returnFocus.focus();
+        if (
+          returnFocus?.isConnected &&
+          !returnFocus.matches(":disabled") &&
+          returnFocus.getClientRects().length
+        )
+          returnFocus.focus();
         else fallbackFocus();
       });
     };
@@ -40,9 +56,53 @@ export function Modal({
       ref={element}
       className={wide ? `${styles.modal} ${styles.wideModal}` : styles.modal}
       aria-labelledby={titleId}
+      onPointerDownCapture={(event) => {
+        backdropPointer.current = null;
+        backdropClick.current = false;
+        if (
+          dismissOnBackdrop &&
+          event.isPrimary &&
+          event.button === 0 &&
+          outsideDialog(event.currentTarget, event.clientX, event.clientY)
+        ) {
+          backdropPointer.current = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+          };
+        }
+      }}
+      onPointerMoveCapture={(event) => {
+        const start = backdropPointer.current;
+        if (
+          start?.id === event.pointerId &&
+          (!outsideDialog(event.currentTarget, event.clientX, event.clientY) ||
+            Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8)
+        ) {
+          backdropPointer.current = null;
+        }
+      }}
+      onPointerCancelCapture={() => {
+        backdropPointer.current = null;
+        backdropClick.current = false;
+      }}
+      onPointerUpCapture={(event) => {
+        const start = backdropPointer.current;
+        backdropClick.current =
+          start?.id === event.pointerId &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 8 &&
+          outsideDialog(event.currentTarget, event.clientX, event.clientY);
+        backdropPointer.current = null;
+      }}
+      onClick={(event) => {
+        const dismiss = backdropClick.current;
+        backdropClick.current = false;
+        if (!busy && dismiss && event.target === event.currentTarget)
+          onDismiss();
+      }}
       onCancel={(event) => {
         event.preventDefault();
-        onDismiss();
+        if (!busy) onDismiss();
       }}
     >
       <header className={styles.modalHeader}>
@@ -51,6 +111,7 @@ export function Modal({
           type="button"
           className={styles.iconButton}
           onClick={onDismiss}
+          disabled={busy}
           aria-label="Close"
           title="Close"
         >

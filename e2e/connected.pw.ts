@@ -33,25 +33,34 @@ test("uploads, edits, filters, and reads saved provider artwork through Micropin
     [...uploaded],
   );
   await expect(tiles).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "All pins", exact: true }),
+  ).toHaveAccessibleDescription("1 pin");
   await tiles.first().click();
   const detail = page.getByRole("dialog", { name: "Pin details" });
   await detail
     .getByRole("textbox", { name: "Note" })
     .fill("Warm portrait for the moodboard");
   for (const tag of ["Portrait", "Reference"]) {
-    await detail.getByRole("textbox", { name: "Add a tag" }).fill(tag);
-    await detail.getByRole("button", { name: "Add tag" }).click();
+    await detail.getByRole("searchbox", { name: "Search tags" }).fill(tag);
+    await detail.getByRole("button", { name: `Create “${tag}”` }).click();
   }
-  await detail.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeHidden();
   await expect
     .poll(async () => {
       const list = pinPageSchema.parse(
         await (await request.get("/api/pins")).json(),
       );
-      return list.pins[0]?.note;
+      const pin = list.pins[0];
+      return (
+        pin && { note: pin.note, tags: pin.tags.map(({ label }) => label) }
+      );
     })
-    .toBe("Warm portrait for the moodboard");
-  await page.keyboard.press("Escape");
+    .toEqual({
+      note: "Warm portrait for the moodboard",
+      tags: ["Portrait", "Reference"],
+    });
 
   const importLink = async (source: string, pick = false) => {
     await page.getByRole("button", { name: "Add pin" }).click();
@@ -80,8 +89,30 @@ test("uploads, edits, filters, and reads saved provider artwork through Micropin
   await expect(tiles).toHaveCount(1);
   await page.reload();
   await expect(tiles).toHaveCount(1);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  const clearFilters = page.getByRole("button", { name: "Clear filters" });
+  await expect(clearFilters).toHaveAccessibleDescription("6 pins");
+  await clearFilters.click();
   await expect(tiles).toHaveCount(6);
+
+  await page.getByRole("button", { name: "Select pins", exact: true }).click();
+  const selectable = page.getByRole("button", { name: /^Select pin \d+/ });
+  await selectable.nth(0).click();
+  await selectable.nth(1).click();
+  await page
+    .getByRole("navigation", { name: "Filter by tag" })
+    .getByRole("button", { name: "Add tag to selected pins", exact: true })
+    .click();
+  const bulk = page.getByRole("dialog", { name: "Add tag to selected pins" });
+  await bulk.getByRole("button", { name: "Portrait", exact: true }).click();
+  await bulk.getByRole("button", { name: "Apply to 2 pins" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Added to 2 pins." }),
+  ).toBeVisible();
+  const tagged = pinPageSchema.parse(
+    await (await request.get("/api/pins?tag=portrait")).json(),
+  );
+  expect(tagged.pins).toHaveLength(3);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
 
   expect((await request.post("/__test/spotify/offline")).status()).toBe(204);
   const list = pinPageSchema.parse(

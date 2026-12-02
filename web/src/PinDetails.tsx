@@ -1,41 +1,41 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
+  MAX_PIN_TAGS,
   normalizeTag,
-  pinUpdateSchema,
-  tagLabelSchema,
   type Pin,
+  type Tag,
 } from "../../shared/api";
-import { deletePin, errorMessage, updatePin } from "./api";
+import { errorMessage } from "./api";
 import { SourceLink } from "./SourceLink";
-import { tagLimit } from "./useBoard";
+import { TagPicker } from "./TagPicker";
+import type { PinEditor } from "./usePinAutosave";
 import styles from "./Board.module.css";
 
 type Props = {
-  initialPin: Pin;
-  onChange: () => void;
-  onDelete: () => void;
+  pin: Pin;
+  editor: PinEditor;
+  availableTags: Tag[] | null;
+  tagsError: string;
+  onRetryTags: () => void;
+  onDelete: () => Promise<void>;
 };
 
-function appendTag(tags: string[], newTag: string) {
-  const tag = tagLabelSchema.safeParse(newTag);
-  if (!tag.success) throw new Error("Use a tag between 1 and 48 characters.");
-  if (tags.some((label) => normalizeTag(label) === normalizeTag(tag.data)))
-    return tags;
-  if (tags.length >= tagLimit)
-    throw new Error("Each pin can have up to 20 tags.");
-  return [...tags, tag.data];
-}
-
-export function PinDetails({ initialPin, onChange, onDelete }: Props) {
-  const [pin, setPin] = useState(initialPin);
-  const [note, setNote] = useState(pin.note);
-  const [tags, setTags] = useState(pin.tags.map(({ label }) => label));
-  const [pendingTag, setPendingTag] = useState("");
+export function PinDetails({
+  pin,
+  editor,
+  availableTags,
+  tagsError,
+  onRetryTags,
+  onDelete,
+}: Props) {
+  const { note, tags, status, error } = editor;
+  const tagLabel = useRef<HTMLParagraphElement>(null);
+  const labelId = useId();
   const [actual, setActual] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [requestingDeletion, setRequestingDeletion] = useState(false);
+  const deleting = requestingDeletion || editor.deleting;
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [failure, setFailure] = useState("");
-  const [status, setStatus] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const { original } = pin.media;
@@ -44,53 +44,16 @@ export function PinDetails({ initialPin, onChange, onDelete }: Props) {
     if (confirmDelete) cancelDelete.current?.focus();
   }, [confirmDelete]);
 
-  function addTag() {
-    setFailure("");
-    setStatus("");
-    try {
-      setTags(appendTag(tags, pendingTag));
-      setPendingTag("");
-    } catch (error) {
-      setFailure(errorMessage(error));
-    }
-  }
-
-  async function save() {
-    if (busy) return;
-    setStatus("");
-    setFailure("");
-    try {
-      const nextTags = pendingTag.trim() ? appendTag(tags, pendingTag) : tags;
-      const update = pinUpdateSchema.safeParse({ note, tags: nextTags });
-      if (!update.success)
-        throw new Error("Keep your note under 10,000 characters.");
-      setBusy(true);
-      const edited = await updatePin(pin.id, update.data);
-      setPin(edited);
-      setNote(edited.note);
-      setTags(edited.tags.map(({ label }) => label));
-      setPendingTag("");
-      setStatus("Changes saved.");
-      onChange();
-    } catch (error) {
-      setFailure(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function remove() {
-    if (busy) return;
-    setBusy(true);
-    setStatus("");
-    setFailure("");
+    if (deleting) return;
+    setRequestingDeletion(true);
+    setDeleteError("");
     try {
-      await deletePin(pin.id);
-      onDelete();
+      await onDelete();
     } catch (error) {
-      setFailure(errorMessage(error));
+      setDeleteError(errorMessage(error));
     } finally {
-      setBusy(false);
+      setRequestingDeletion(false);
     }
   }
 
@@ -132,93 +95,93 @@ export function PinDetails({ initialPin, onChange, onDelete }: Props) {
         {pin.sourceUrl && (
           <SourceLink url={pin.sourceUrl} provider={pin.provider} />
         )}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <fieldset disabled={busy}>
-            <label htmlFor="pin-note">Note</label>
-            <textarea
-              id="pin-note"
-              rows={5}
-              value={note}
-              placeholder="Add a note"
-              onChange={(event) => {
-                setNote(event.target.value);
-                setStatus("");
+        <fieldset disabled={deleting}>
+          <label htmlFor="pin-note">Note</label>
+          <textarea
+            id="pin-note"
+            rows={4}
+            maxLength={10_000}
+            value={note}
+            placeholder="Add a note"
+            onChange={(event) => editor.setNote(event.target.value)}
+          />
+          <div className={styles.tagFields}>
+            <p
+              id={labelId}
+              ref={tagLabel}
+              tabIndex={-1}
+              className={styles.fieldLabel}
+            >
+              Tags
+            </p>
+            {tags.length > 0 && (
+              <ul className={styles.editableTags} aria-labelledby={labelId}>
+                {tags.map((tag) => (
+                  <li key={normalizeTag(tag)}>
+                    <span>{tag}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove tag ${tag}`}
+                      onClick={() =>
+                        editor.setTags(tags.filter((item) => item !== tag))
+                      }
+                    >
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <TagPicker
+              tags={availableTags}
+              error={tagsError}
+              onRetry={onRetryTags}
+              counts={new Map(tags.map((tag) => [normalizeTag(tag), 1]))}
+              pinCount={1}
+              disabled={tags.length >= MAX_PIN_TAGS}
+              onPick={(tag) => {
+                if (tags.length + 1 === MAX_PIN_TAGS) tagLabel.current?.focus();
+                editor.setTags([...tags, tag]);
               }}
             />
-            <div className={styles.tagFields}>
-              <p id="pin-tag-label" className={styles.fieldLabel}>
-                Tags
+            {tags.length >= MAX_PIN_TAGS && (
+              <p className={styles.muted}>
+                Each pin can have up to {MAX_PIN_TAGS} tags.
               </p>
-              {tags.length > 0 && (
-                <ul
-                  className={styles.editableTags}
-                  aria-labelledby="pin-tag-label"
-                >
-                  {tags.map((tag) => (
-                    <li key={normalizeTag(tag)}>
-                      <span>{tag}</span>
-                      <button
-                        type="button"
-                        aria-label={`Remove tag ${tag}`}
-                        onClick={() => {
-                          setTags(tags.filter((item) => item !== tag));
-                          setStatus("");
-                        }}
-                      >
-                        <span aria-hidden="true">×</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className={styles.tagInputRow}>
-                <input
-                  type="text"
-                  aria-label="Add a tag"
-                  placeholder="New tag"
-                  value={pendingTag}
-                  onChange={(event) => {
-                    setPendingTag(event.target.value);
-                    setStatus("");
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                      return;
-                    event.preventDefault();
-                    if (pendingTag.trim()) addTag();
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={!pendingTag.trim()}
-                  onClick={addTag}
-                >
-                  Add tag
-                </button>
-              </div>
-            </div>
-            <button className={styles.primaryButton} type="submit">
-              Save changes
+            )}
+          </div>
+        </fieldset>
+        {error && !deleting && (
+          <div>
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={editor.retry}
+            >
+              Retry save
             </button>
-          </fieldset>
-        </form>
-        {failure && (
-          <p className={styles.error} role="alert">
-            {failure}
-          </p>
+          </div>
         )}
-        {status && (
-          <p className={styles.muted} role="status">
-            {status}
-          </p>
-        )}
+        <p
+          className={styles.muted}
+          role="status"
+          hidden={!deleting && (status === "idle" || status === "failed")}
+        >
+          {deleting
+            ? "Deleting…"
+            : status === "saved"
+              ? "Changes saved."
+              : "Saving…"}
+        </p>
         <div className={styles.deleteArea}>
+          {deleteError && (
+            <p className={styles.error} role="alert">
+              {deleteError}
+            </p>
+          )}
           {confirmDelete && (
             <div className={styles.deletePrompt}>
               <p>Delete this image and its note and tags?</p>
@@ -226,10 +189,11 @@ export function PinDetails({ initialPin, onChange, onDelete }: Props) {
                 <button
                   type="button"
                   ref={cancelDelete}
-                  disabled={busy}
+                  disabled={deleting}
                   className={styles.secondaryButton}
                   onClick={() => {
                     setConfirmDelete(false);
+                    setDeleteError("");
                     queueMicrotask(() => deleteButton.current?.focus());
                   }}
                 >
@@ -238,7 +202,7 @@ export function PinDetails({ initialPin, onChange, onDelete }: Props) {
                 <button
                   type="button"
                   className={styles.dangerButton}
-                  disabled={busy}
+                  disabled={deleting}
                   onClick={() => void remove()}
                 >
                   Delete permanently
@@ -251,7 +215,7 @@ export function PinDetails({ initialPin, onChange, onDelete }: Props) {
             ref={deleteButton}
             className={styles.textButton}
             hidden={confirmDelete}
-            disabled={busy}
+            disabled={deleting}
             onClick={() => setConfirmDelete(true)}
           >
             Delete pin

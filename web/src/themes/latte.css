@@ -1,0 +1,34 @@
+/* Catppuccin: https://github.com/catppuccin/catppuccin */
+:root[data-theme="latte"],
+[data-theme-preview="latte"] {
+  color-scheme: light;
+  --background: #eff1f5;
+  --surface: #e6e9ef;
+  --line: #bcc0cc;
+  --divider: #8c8fa1;
+  --ink: #4c4f69;
+  --muted: #5c5f77;
+  --soft: #dce0e8;
+  --accent: #1e66f5;
+  --accent-hover: #174dbb;
+  --on-accent: #fff;
+  --focus: #1e66f5;
+  --link: #1e66f5;
+  --control-border: #7c7f93;
+  --control-hover: #ccd0da;
+  --selected-ink: #4c4f69;
+  --selected-background: #ccd0da;
+  --selected-border: #7287fd;
+  --field: #fff;
+  --canvas: #dce0e8;
+  --backdrop: #4c4f699c;
+  --drag-overlay: #e6e9efe8;
+  --shadow: #4c4f6947;
+  --error: #a32139;
+  --danger: #a32139;
+  --danger-hover: #7f192c;
+  --on-danger: #fff;
+  --badge: #4c4f69;
+  --badge-hover: #1e66f5;
+  --on-badge: #fff;
+}

@@ -5,6 +5,7 @@ export const MAX_IMAGE_PIXELS = 40_000_000;
 export const THUMBNAIL_SIZES = [320, 640] as const;
 export const DEFAULT_PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 60;
+export const MAX_PIN_TAGS = 20;
 
 const id = z.uuid();
 const timestamp = z.iso.datetime();
@@ -20,7 +21,7 @@ export const sourceUrlSchema = z
   }, "Use a public HTTP or HTTPS URL without credentials.");
 export const tagNameSchema = z.string().trim().min(1).max(1024);
 export const tagLabelSchema = z.string().trim().min(1).max(48);
-export const tagLabelsSchema = z.array(tagLabelSchema).max(20);
+export const tagLabelsSchema = z.array(tagLabelSchema).max(MAX_PIN_TAGS);
 export function normalizeTag(label: string): string {
   return label.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
 }
@@ -34,6 +35,9 @@ export const providerSchema = z.enum(["spotify", "bandcamp", "web", "image"]);
 export const tagSchema = z.object({
   name: tagNameSchema,
   label: tagLabelSchema,
+});
+const tagWithCountSchema = tagSchema.extend({
+  pinCount: z.number().int().nonnegative(),
 });
 export const mediaSchema = z.object({
   original: z.object({
@@ -70,7 +74,10 @@ export const pinPageSchema = z.object({
   pins: z.array(pinSchema),
   nextCursor: z.string().nullable(),
 });
-export const tagListSchema = z.object({ tags: z.array(tagSchema) });
+export const tagListSchema = z.object({
+  tags: z.array(tagWithCountSchema),
+  totalPins: z.number().int().nonnegative(),
+});
 export const pageQuerySchema = z.object({
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce
@@ -81,13 +88,42 @@ export const pageQuerySchema = z.object({
     .default(DEFAULT_PAGE_SIZE),
   tags: z.array(tagNameSchema).max(20).default([]),
 });
+const tagChangesSchema = z
+  .object({
+    add: tagLabelsSchema,
+    remove: z.array(tagNameSchema),
+  })
+  .strict()
+  .refine(({ add, remove }) => add.length > 0 || remove.length > 0);
+
 export const pinUpdateSchema = z
   .object({
     note: note.optional(),
     tags: tagLabelsSchema.optional(),
+    tagChanges: tagChangesSchema.optional(),
   })
   .strict()
-  .refine((value) => value.note !== undefined || value.tags !== undefined);
+  .refine(
+    ({ tags, tagChanges }) => tags === undefined || tagChanges === undefined,
+  )
+  .refine(
+    ({ note, tags, tagChanges }) =>
+      note !== undefined || tags !== undefined || tagChanges !== undefined,
+  );
+export const bulkTagSchema = z
+  .object({ pinIds: z.array(id).min(1), label: tagLabelSchema })
+  .strict();
+export const bulkTagResponseSchema = z.object({
+  results: z.array(
+    z.discriminatedUnion("status", [
+      z.object({ status: z.literal("missing"), id }),
+      z.object({
+        status: z.enum(["added", "already_tagged", "at_limit"]),
+        pin: pinSchema,
+      }),
+    ]),
+  ),
+});
 export const idempotencyKeySchema = id;
 export const uploadFieldsSchema = z.object({
   sourceUrl: sourceUrlSchema.optional(),
@@ -136,8 +172,11 @@ export const apiErrorSchema = z.object({
 export type Pin = z.infer<typeof pinSchema>;
 export type PinPage = z.infer<typeof pinPageSchema>;
 export type Tag = z.infer<typeof tagSchema>;
+export type TagWithCount = z.infer<typeof tagWithCountSchema>;
 export type ImageMime = z.infer<typeof imageMimeSchema>;
 export type Provider = z.infer<typeof providerSchema>;
 export type PinUpdate = z.infer<typeof pinUpdateSchema>;
+export type TagChanges = z.infer<typeof tagChangesSchema>;
+export type BulkTagResponse = z.infer<typeof bulkTagResponseSchema>;
 export type InspectResponse = z.infer<typeof inspectResponseSchema>;
 export type ApiError = z.infer<typeof apiErrorSchema>;

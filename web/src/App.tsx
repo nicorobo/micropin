@@ -1,16 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { sourceUrlSchema, type Pin, type Tag } from "../../shared/api";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  sourceUrlSchema,
+  type Pin,
+  type PinUpdate,
+  type TagWithCount,
+} from "../../shared/api";
 import { AddPin } from "./AddPin";
+import { errorMessage } from "./api";
+import { BoardShell } from "./BoardShell";
+import { BulkTag } from "./BulkTag";
 import { Modal } from "./Modal";
 import { PinDetails } from "./PinDetails";
-import { SourceLink } from "./SourceLink";
-import { tagLimit, useFilters, usePins, useTags } from "./useBoard";
+import { PinGrid } from "./PinGrid";
+import { Settings } from "./Settings";
+import {
+  countAssignedTags,
+  tagLimit,
+  useFilters,
+  usePins,
+  useTags,
+} from "./useBoard";
+import { usePinAutosave } from "./usePinAutosave";
 import { useUploads } from "./useUploads";
 import styles from "./Board.module.css";
 
 type Dialog = {
   returnFocus: HTMLElement | null;
-} & ({ kind: "add"; url?: string } | { kind: "detail"; pin: Pin });
+} & (
+  | { kind: "add"; url?: string }
+  | { kind: "detail"; pin: Pin }
+  | { kind: "bulk-tag"; pins: Pin[]; returnFocus: HTMLElement }
+);
 
 function editingText(target: EventTarget | null): boolean {
   return (
@@ -23,108 +43,166 @@ function editingText(target: EventTarget | null): boolean {
   );
 }
 
-function Thumbnail({ pin, index }: { pin: Pin; index: number }) {
-  const thumbnails = [...pin.media.thumbnails].sort((a, b) => a.size - b.size);
-  const sources = new Map(thumbnails.map(({ width, url }) => [width, url]));
-  const stretch = Math.max(
-    1,
-    pin.media.original.width / pin.media.original.height,
-  );
-  const tileSize = [
-    `(max-width: 479px) ${46 * stretch}vw`,
-    `(max-width: 759px) ${30 * stretch}vw`,
-    `(max-width: 1059px) ${23 * stretch}vw`,
-    `(max-width: 1299px) ${18 * stretch}vw`,
-    `(max-width: 1535px) ${15 * stretch}vw`,
-    `${228 * stretch}px`,
-  ].join(", ");
+function PinCount({ count, id }: { count: number; id: string }) {
   return (
-    <img
-      src={thumbnails[0].url}
-      srcSet={[...sources].map(([width, url]) => `${url} ${width}w`).join(", ")}
-      sizes={tileSize}
-      width={thumbnails[0].width}
-      height={thumbnails[0].height}
-      alt=""
-      loading={index < 2 ? "eager" : "lazy"}
-      decoding="async"
-    />
+    <span className={styles.tagCount} id={id}>
+      {count.toLocaleString()}
+      <span className={styles.srOnly}>{count === 1 ? " pin" : " pins"}</span>
+    </span>
   );
 }
 
-function PinTile({
-  pin,
-  index,
-  onOpen,
+type SidebarTagFeedback = {
+  message: string;
+  retry?: { label: string; pins: Pin[] };
+};
+
+type SelectionTagActions = {
+  pins: Pin[];
+  busy: boolean;
+  feedback: SidebarTagFeedback | null;
+  onChoose: (origin: HTMLButtonElement) => void;
+  onApply: (label: string, pins: Pin[]) => void;
+};
+
+function TagPlus({
+  label,
+  unavailable,
+  opensPicker,
+  onClick,
 }: {
-  pin: Pin;
-  index: number;
-  onOpen: (button: HTMLButtonElement) => void;
+  label: string;
+  unavailable: boolean;
+  opensPicker?: boolean;
+  onClick: (button: HTMLButtonElement) => void;
 }) {
-  const note = pin.note.trim().split("\n", 1)[0].slice(0, 80);
   return (
-    <li className={styles.tile}>
-      <button
-        type="button"
-        className={styles.tileImage}
-        aria-label={note ? `Open pin: ${note}` : `Open pin ${index + 1}`}
-        data-pin-id={pin.id}
-        onClick={(event) => onOpen(event.currentTarget)}
-      >
-        <Thumbnail pin={pin} index={index} />
-      </button>
-      {pin.provider === "spotify" && pin.sourceUrl && (
-        <SourceLink compact url={pin.sourceUrl} provider={pin.provider} />
-      )}
-    </li>
+    <button
+      type="button"
+      className={styles.tagPlus}
+      aria-label={label}
+      title={label}
+      aria-disabled={unavailable}
+      aria-haspopup={opensPicker ? "dialog" : undefined}
+      onClick={(event) => {
+        if (!unavailable) onClick(event.currentTarget);
+      }}
+    >
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.25" />
+      </svg>
+    </button>
   );
 }
 
 function TagFilters({
   tags,
+  totalPins,
   filters,
   onChange,
+  selection,
 }: {
-  tags: Tag[];
+  tags: TagWithCount[] | null;
+  totalPins: number | null;
   filters: string[];
   onChange: (names: string[]) => void;
+  selection?: SelectionTagActions;
 }) {
-  const options = new Map(tags.map(({ name, label }) => [name, label]));
-  for (const name of filters) if (!options.has(name)) options.set(name, name);
-  if (options.size === 0) return null;
+  const countId = useId();
+  const options = new Map<string, { label: string; pinCount?: number }>(
+    tags?.map((tag) => [tag.name, tag]),
+  );
+  for (const name of filters) {
+    if (!options.has(name)) {
+      options.set(name, { label: name, pinCount: tags ? 0 : undefined });
+    }
+  }
+  if (options.size === 0 && !totalPins && !selection) return null;
+  const counts = selection ? countAssignedTags(selection.pins) : null;
+  const unavailable = !selection?.pins.length || selection.busy;
+  const feedback = selection?.feedback;
+  const retry = feedback?.retry;
 
   return (
     <nav className={styles.filters} aria-label="Filter by tag">
-      <button
-        type="button"
-        className={styles.chip}
-        aria-pressed={filters.length === 0}
-        aria-label={filters.length ? "Clear filters" : "All pins"}
-        onClick={() => onChange([])}
-      >
-        All pins
-      </button>
-      {[...options].map(([name, label]) => {
+      <div className={styles.filterRow}>
+        <button
+          type="button"
+          className={styles.chip}
+          aria-pressed={filters.length === 0}
+          aria-label={filters.length ? "Clear filters" : "All pins"}
+          aria-describedby={totalPins === null ? undefined : countId}
+          onClick={() => onChange([])}
+        >
+          All pins
+          {totalPins !== null && <PinCount count={totalPins} id={countId} />}
+        </button>
+        {selection && (
+          <TagPlus
+            label="Add tag to selected pins"
+            unavailable={unavailable}
+            opensPicker
+            onClick={selection.onChoose}
+          />
+        )}
+      </div>
+      {[...options].map(([name, { label, pinCount }], index) => {
         const selected = filters.includes(name);
+        const descriptionId = `${countId}-${index}`;
         return (
-          <button
-            type="button"
-            key={name}
-            className={styles.chip}
-            aria-pressed={selected}
-            disabled={!selected && filters.length >= tagLimit}
-            onClick={() =>
-              onChange(
-                selected
-                  ? filters.filter((tag) => tag !== name)
-                  : [...filters, name],
-              )
-            }
-          >
-            {label}
-          </button>
+          <div className={styles.filterRow} key={name}>
+            <button
+              type="button"
+              className={styles.chip}
+              aria-label={label}
+              aria-describedby={
+                pinCount === undefined ? undefined : descriptionId
+              }
+              aria-pressed={selected}
+              disabled={!selected && filters.length >= tagLimit}
+              onClick={() =>
+                onChange(
+                  selected
+                    ? filters.filter((tag) => tag !== name)
+                    : [...filters, name],
+                )
+              }
+            >
+              {label}
+              {pinCount !== undefined && (
+                <PinCount count={pinCount} id={descriptionId} />
+              )}
+            </button>
+            {selection && (
+              <TagPlus
+                label={`Add ${label} to selected pins`}
+                unavailable={
+                  unavailable || counts?.get(name) === selection.pins.length
+                }
+                onClick={() => selection.onApply(label, selection.pins)}
+              />
+            )}
+          </div>
         );
       })}
+      {selection && (
+        <div className={feedback ? styles.tagFeedback : styles.srOnly}>
+          <p role="status">{retry ? "" : feedback?.message}</p>
+          {retry && (
+            <>
+              <p role="alert">{feedback.message}</p>
+              <button
+                type="button"
+                className={styles.textButton}
+                disabled={selection.busy}
+                onClick={() => selection.onApply(retry.label, retry.pins)}
+              >
+                Retry tag
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </nav>
   );
 }
@@ -175,14 +253,60 @@ function PageEnd({
 
 export function App() {
   const addButton = useRef<HTMLButtonElement>(null);
+  const selectButton = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [revision, revise] = useState(0);
+  const [tagRevision, reviseTags] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState<Map<string, Pin> | null>(null);
+  const [bulkNotice, setBulkNotice] = useState("");
+  const [sidebarFeedback, setSidebarFeedback] =
+    useState<SidebarTagFeedback | null>(null);
+  const [bulkSaving, setBulkSaving] = useState(false);
   const { filters, changeFilters } = useFilters();
+  const filterScope = JSON.stringify([...filters].sort());
+  useEffect(() => {
+    setSelected(null);
+    setBulkNotice("");
+    setSidebarFeedback(null);
+    setDialog((current) => (current?.kind === "bulk-tag" ? null : current));
+  }, [filterScope]);
+
   const board = usePins(filters, revision);
-  const { tags, error: tagsError } = useTags(revision);
-  const refresh = useCallback(() => revise((current) => current + 1), []);
+  const loadedSelection = selected?.size
+    ? new Map(board.pins.map((pin) => [pin.id, pin]))
+    : null;
+  const selectedPins = [...(selected?.values() ?? [])].map(
+    (pin) => loadedSelection?.get(pin.id) ?? pin,
+  );
+  const { tags, totalPins, error: tagsError } = useTags(tagRevision);
+  const refreshTags = useCallback(
+    () => reviseTags((current) => current + 1),
+    [],
+  );
+  const refresh = useCallback(() => {
+    revise((current) => current + 1);
+    refreshTags();
+  }, [refreshTags]);
+  const pinSaved = useCallback(
+    (pin: Pin, update: PinUpdate) => {
+      if (update.tagChanges) {
+        const focused = document.activeElement;
+        if (
+          focused instanceof HTMLElement &&
+          focused.dataset.pinId === pin.id &&
+          filters.some((name) => !pin.tags.some((tag) => tag.name === name))
+        ) {
+          addButton.current?.focus();
+        }
+        refreshTags();
+      }
+      board.applyPin(pin);
+    },
+    [board.applyPin, filters, refreshTags],
+  );
+  const autosave = usePinAutosave(pinSaved);
   const uploadSaved = useCallback(
     (file: File) => {
       setNotice(`Saved ${file.name}.`);
@@ -192,28 +316,120 @@ export function App() {
   );
   const uploads = useUploads(uploadSaved);
 
-  const openAdd = useCallback((url?: string) => {
-    const returnFocus = document.activeElement;
-    setDialog({
-      kind: "add",
-      url,
-      returnFocus: returnFocus instanceof HTMLElement ? returnFocus : null,
-    });
-  }, []);
+  const openAdd = useCallback(
+    (url?: string, origin: Element | null = document.activeElement) => {
+      setDialog({
+        kind: "add",
+        url,
+        returnFocus:
+          origin instanceof HTMLElement && origin !== document.body
+            ? origin
+            : null,
+      });
+    },
+    [],
+  );
+  const detailId = dialog?.kind === "detail" ? dialog.pin.id : undefined;
   const restoreFocus = useCallback(() => {
-    if (dialog?.kind === "detail") {
-      const updatedTile = document.querySelector<HTMLElement>(
-        `[data-pin-id="${dialog.pin.id}"]`,
-      );
-      if (updatedTile) {
-        updatedTile.focus();
-        return;
-      }
-    }
-    addButton.current?.focus();
-  }, [dialog]);
+    const tile = detailId
+      ? document.querySelector<HTMLElement>(`[data-pin-id="${detailId}"]`)
+      : null;
+    (tile ?? addButton.current)?.focus();
+  }, [detailId]);
+  const restoreSelectionFocus = useCallback(() => {
+    (selectButton.current ?? addButton.current)?.focus();
+  }, []);
+
   function close() {
+    if (dialog?.kind === "detail") autosave.flush(dialog.pin.id);
     setDialog((current) => (current === dialog ? null : current));
+  }
+
+  async function deleteDetail(pin: Pin) {
+    await autosave.remove(pin);
+    board.removePin(pin.id);
+    refreshTags();
+    setNotice("Pin deleted.");
+    if (
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.dataset.pinId === pin.id
+    ) {
+      addButton.current?.focus();
+    }
+    setDialog((current) =>
+      current?.kind === "detail" && current.pin.id === pin.id ? null : current,
+    );
+  }
+
+  function toggleSelected(pin: Pin) {
+    setBulkNotice("");
+    setSidebarFeedback(null);
+    setSelected((current) => {
+      if (!current) return null;
+      const next = new Map(current);
+      if (next.has(pin.id)) next.delete(pin.id);
+      else next.set(pin.id, pin);
+      return next;
+    });
+  }
+
+  function openBulkTag(origin: HTMLButtonElement) {
+    if (!selectedPins.length) return;
+    setSidebarFeedback(null);
+    setDialog({ kind: "bulk-tag", pins: selectedPins, returnFocus: origin });
+  }
+
+  async function applyBulkTag(pins: Pin[], label: string) {
+    setBulkNotice("");
+    setBulkSaving(true);
+    try {
+      const { results } = await autosave.applyTag(
+        pins.map(({ id }) => id),
+        label,
+      );
+      const counts = { added: 0, already_tagged: 0, at_limit: 0, missing: 0 };
+      const updated: Pin[] = [];
+      const missing: string[] = [];
+      for (const result of results) {
+        counts[result.status]++;
+        if (result.status === "missing") missing.push(result.id);
+        else updated.push(result.pin);
+      }
+      board.applyPins(updated, missing);
+      refreshTags();
+      setSelected((current) => {
+        if (!current) return null;
+        const next = new Map(current);
+        for (const pin of updated) {
+          if (next.has(pin.id)) next.set(pin.id, pin);
+        }
+        for (const id of missing) next.delete(id);
+        return next;
+      });
+      const summary = [
+        `Added to ${counts.added} ${counts.added === 1 ? "pin" : "pins"}.`,
+      ];
+      if (counts.already_tagged)
+        summary.push(`${counts.already_tagged} already had this tag.`);
+      if (counts.at_limit) summary.push(`${counts.at_limit} at the tag limit.`);
+      if (counts.missing)
+        summary.push(`${counts.missing} no longer available.`);
+      return summary.join(" ");
+    } finally {
+      setBulkSaving(false);
+    }
+  }
+
+  async function applySidebarTag(label: string, pins: Pin[]) {
+    setSidebarFeedback({ message: `Adding “${label}”…` });
+    try {
+      setSidebarFeedback({ message: await applyBulkTag(pins, label) });
+    } catch (error) {
+      setSidebarFeedback({
+        message: errorMessage(error),
+        retry: { label, pins },
+      });
+    }
   }
 
   useEffect(() => {
@@ -266,39 +482,37 @@ export function App() {
   const pending = uploads.jobs.filter((job) => !job.error).length;
   return (
     <>
-      <header className={styles.masthead}>
-        <div className={styles.mastheadInner}>
-          <span className={styles.brand}>
-            <span className={styles.brandMark} aria-hidden="true">
-              <span />
-            </span>
-            Micropin
-          </span>
-          <button
-            ref={addButton}
-            type="button"
-            className={styles.primaryButton}
-            onClick={() => openAdd()}
-          >
-            <span aria-hidden="true" className={styles.plus}>
-              +
-            </span>
-            Add pin
-          </button>
-        </div>
-      </header>
-      <main className={styles.main} aria-label="Image board">
-        <div className={styles.boardHeading}>
-          <h1>Board</h1>
-          <TagFilters tags={tags} filters={filters} onChange={changeFilters} />
-        </div>
+      <BoardShell
+        filters={
+          <TagFilters
+            tags={tags}
+            totalPins={totalPins}
+            filters={filters}
+            onChange={changeFilters}
+            selection={
+              selected
+                ? {
+                    pins: selectedPins,
+                    busy: bulkSaving,
+                    feedback: sidebarFeedback,
+                    onChoose: openBulkTag,
+                    onApply: (label, pins) => void applySidebarTag(label, pins),
+                  }
+                : undefined
+            }
+          />
+        }
+        settings={<Settings />}
+        addButtonRef={addButton}
+        onAdd={() => openAdd(undefined, addButton.current)}
+      >
         {tagsError && (
           <div className={styles.banner} role="alert">
             <span>Couldn’t load tags. {tagsError}</span>
             <button
               type="button"
               className={styles.textButton}
-              onClick={refresh}
+              onClick={refreshTags}
             >
               Try again
             </button>
@@ -347,20 +561,64 @@ export function App() {
             ))}
           </ul>
         )}
+        {autosave.failures
+          .filter(({ id }) => id !== detailId)
+          .map(({ id, error }) => (
+            <div key={id} className={styles.banner}>
+              <span className={styles.error} role="alert">
+                Couldn’t save pin changes. {error}
+              </span>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => autosave.retry(id)}
+              >
+                Retry save
+              </button>
+            </div>
+          ))}
         <section aria-label="Pins" aria-busy={board.busy}>
+          {(selected || board.pins.length > 0) && (
+            <div
+              className={styles.selectionBar}
+              data-selecting={Boolean(selected)}
+            >
+              {selected && (
+                <span className={styles.selectionCount} role="status">
+                  {selected.size} selected
+                </span>
+              )}
+              <button
+                ref={selectButton}
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => {
+                  setBulkNotice("");
+                  setSidebarFeedback(null);
+                  setSelected((current) => (current ? null : new Map()));
+                }}
+              >
+                {selected ? "Done" : "Select pins"}
+              </button>
+              {selected && (
+                <p
+                  className={bulkNotice ? styles.bulkTagNotice : styles.srOnly}
+                  role="status"
+                >
+                  {bulkNotice}
+                </p>
+              )}
+            </div>
+          )}
           {board.pins.length > 0 && (
-            <ul className={styles.grid} aria-label="Saved pins">
-              {board.pins.map((pin, index) => (
-                <PinTile
-                  key={pin.id}
-                  pin={pin}
-                  index={index}
-                  onOpen={(returnFocus) =>
-                    setDialog({ kind: "detail", pin, returnFocus })
-                  }
-                />
-              ))}
-            </ul>
+            <PinGrid
+              pins={board.pins}
+              selected={selected ?? undefined}
+              onSelect={toggleSelected}
+              onOpen={(pin, returnFocus) =>
+                setDialog({ kind: "detail", pin, returnFocus })
+              }
+            />
           )}
           {board.error && (
             <div className={styles.banner} role="alert">
@@ -414,7 +672,7 @@ export function App() {
             />
           )}
         </section>
-      </main>
+      </BoardShell>
       {dragging && (
         <div className={styles.dragOverlay} aria-hidden="true">
           <span>Drop to add images</span>
@@ -445,20 +703,36 @@ export function App() {
         <Modal
           title="Pin details"
           wide
+          dismissOnBackdrop
           onDismiss={close}
           returnFocus={dialog.returnFocus}
           fallbackFocus={restoreFocus}
         >
           <PinDetails
-            initialPin={dialog.pin}
-            onChange={refresh}
-            onDelete={() => {
-              setNotice("Pin deleted.");
-              refresh();
-              close();
-            }}
+            pin={dialog.pin}
+            editor={autosave.editor(dialog.pin)}
+            availableTags={tags}
+            tagsError={tagsError}
+            onRetryTags={refreshTags}
+            onDelete={() => deleteDetail(dialog.pin)}
           />
         </Modal>
+      )}
+      {dialog?.kind === "bulk-tag" && (
+        <BulkTag
+          pins={dialog.pins}
+          tags={tags}
+          tagsError={tagsError}
+          onRetryTags={refreshTags}
+          busy={bulkSaving}
+          onApply={async (label) => {
+            setBulkNotice(await applyBulkTag(dialog.pins, label));
+            close();
+          }}
+          onDismiss={close}
+          returnFocus={dialog.returnFocus}
+          fallbackFocus={restoreSelectionFocus}
+        />
       )}
     </>
   );

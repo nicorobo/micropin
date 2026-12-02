@@ -76,6 +76,7 @@ test("uploads a batch independently and reuses a failed save key", async ({
 
   await page.getByRole("button", { name: "Add pin" }).click();
   const add = page.getByRole("dialog", { name: "Add pin" });
+  await expect(add.getByLabel("Link URL")).toBeFocused();
   const pick = page.waitForEvent("filechooser");
   await add.getByRole("button", { name: "Choose files" }).click();
   await (
@@ -98,7 +99,9 @@ test("pastes a link, preselects Spotify artwork, and recovers an expired preview
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Add pin" });
   await trigger.focus();
-  expect(await paste(page, spotify, "header button")).toBe(false);
+  expect(await paste(page, spotify, 'button[aria-label="Add pin"]')).toBe(
+    false,
+  );
 
   const add = page.getByRole("dialog", { name: "Add pin" });
   await expect(add.getByRole("heading", { name: "Album cover" })).toBeVisible();
@@ -119,11 +122,53 @@ test("pastes a link, preselects Spotify artwork, and recovers an expired preview
   expect(fixture.attempts[0].key).not.toBe(fixture.attempts[1].key);
   await expect(trigger).toBeFocused();
   await expect(
-    page.getByRole("link", { name: "Open in Spotify" }),
+    page.getByRole("link", { name: "Open pin link in new tab" }),
   ).toHaveAttribute("href", spotify);
   expect(
     fixture.requestedImages.every((path) => !path.endsWith("/original")),
   ).toBe(true);
+});
+
+test("reveals a tile link on hover or keyboard focus and opens it in a new tab", async ({
+  page,
+  context,
+}) => {
+  const sourceUrl = "https://example.com/reference";
+  await useBoardFixture(page, {
+    pins: [makePin(0, { sourceUrl }), makePin(1)],
+  });
+  await context.route(sourceUrl, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<title>Reference</title>",
+    }),
+  );
+  await page.goto("/");
+
+  const grid = page.getByRole("list", { name: "Saved pins" });
+  const tiles = grid.getByRole("listitem");
+  const link = tiles
+    .first()
+    .getByRole("link", { name: "Open pin link in new tab" });
+  await expect(tiles.nth(1).getByRole("link")).toHaveCount(0);
+  await expect(link).toHaveCSS("opacity", "0");
+  await tiles.first().hover();
+  await expect(link).toHaveCSS("opacity", "1");
+  await tiles.nth(1).hover();
+  await expect(link).toHaveCSS("opacity", "0");
+
+  await tileButton(page).first().focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS("opacity", "1");
+
+  await tiles.first().hover();
+  const popup = page.waitForEvent("popup");
+  await link.click();
+  const opened = await popup;
+  await expect(opened).toHaveURL(sourceUrl);
+  await expect(opened).toHaveTitle("Reference");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("selects a page candidate by keyboard, remembers the save key, and attaches a file when import fails", async ({
@@ -189,6 +234,8 @@ test("scrolls through AND-filtered pages, lazy-loads thumbnails, and restores fi
 }) => {
   await page.setViewportSize({ width: 390, height: 510 });
   const pins = Array.from({ length: 82 }, (_, index) => makePin(index));
+  pins[0].tags.push({ name: "nature", label: "Nature" });
+  pins[80].tags = [];
   const fixture = await useBoardFixture(page, { pins, pageSize: 60 });
   await page.goto("/");
   await expect(tileButton(page)).toHaveCount(60);
@@ -211,8 +258,18 @@ test("scrolls through AND-filtered pages, lazy-loads thumbnails, and restores fi
     fixture.requestedImages.every((path) => /\/(320|640)$/.test(path)),
   ).toBe(true);
 
-  await page.getByRole("button", { name: "Album Art", exact: true }).click();
-  await page.getByRole("button", { name: "Portrait", exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+  const album = page.getByRole("button", { name: "Album Art", exact: true });
+  const portrait = page.getByRole("button", { name: "Portrait", exact: true });
+  await toggle.click();
+  await expect(
+    page.getByRole("button", { name: "All pins", exact: true }),
+  ).toHaveAccessibleDescription("82 pins");
+  await expect(album).toHaveAccessibleDescription("81 pins");
+  await expect(portrait).toHaveAccessibleDescription("65 pins");
+  await album.click();
+  await portrait.click();
+  await toggle.click();
   await expect
     .poll(() => new URL(page.url()).searchParams.getAll("tag"))
     .toEqual(["album art", "portrait"]);
@@ -224,17 +281,20 @@ test("scrolls through AND-filtered pages, lazy-loads thumbnails, and restores fi
     cursor: "60",
     tags: ["album art", "portrait"],
   });
-  await page.getByRole("button", { name: "Nature", exact: true }).click();
+  await toggle.click();
+  await expect(album).toHaveAccessibleDescription("81 pins");
+  await expect(
+    page.getByRole("button", { name: "Clear filters", exact: true }),
+  ).toHaveAccessibleDescription("82 pins");
+  const nature = page.getByRole("button", { name: "Nature", exact: true });
+  await expect(nature).toHaveAccessibleDescription("1 pin");
+  await nature.click();
   await expect(
     page.getByRole("heading", { name: "No pins match these tags" }),
   ).toBeVisible();
   await page.goBack();
-  await expect(
-    page.getByRole("button", { name: "Portrait", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    page.getByRole("button", { name: "Nature", exact: true }),
-  ).toHaveAttribute("aria-pressed", "false");
+  await expect(portrait).toHaveAttribute("aria-pressed", "true");
+  await expect(nature).toHaveAttribute("aria-pressed", "false");
   await page
     .getByRole("button", { name: "Clear filters", exact: true })
     .click();
@@ -275,31 +335,46 @@ test("keeps draft note and tags after a failed save, shows the original, and res
     detail.getByRole("link", { name: "Open in Spotify" }),
   ).toHaveAttribute("href", spotify);
 
+  const tag = detail.getByRole("searchbox", { name: "Search tags" });
+  await tag.fill("Desk layout");
+  await tag.press("Enter");
+  await expect(detail.getByRole("alert")).toHaveText(
+    "Try saving your changes again.",
+  );
   const note = detail.getByRole("textbox", { name: "Note" });
   await note.fill("Draft note preserved");
   expect(await paste(page, "https://example.com/in-note", "#pin-note")).toBe(
     true,
   );
-  const tag = detail.getByRole("textbox", { name: "Add a tag" });
-  await tag.fill("Desk layout");
-  await tag.press("Enter");
-  await detail.getByRole("button", { name: "Save changes" }).click();
-  await expect(detail.getByRole("alert")).toHaveText(
-    "Try saving your changes again.",
-  );
   await expect(note).toHaveValue("Draft note preserved");
   await expect(
     detail.getByRole("button", { name: "Remove tag Desk layout" }),
   ).toBeVisible();
-  await detail.getByRole("button", { name: "Save changes" }).click();
+  await detail.getByRole("button", { name: "Retry save" }).click();
   await expect(detail.getByRole("status")).toHaveText("Changes saved.");
+  expect(fixture.updates.map(({ data }) => data)).toEqual([
+    { tagChanges: { add: ["Desk layout"], remove: [] } },
+    {
+      note: "Draft note preserved",
+      tagChanges: { add: ["Desk layout"], remove: [] },
+    },
+  ]);
   await page.keyboard.press("Escape");
   await expect(detail).toHaveCount(0);
   const edited = page.getByRole("button", {
     name: "Open pin: Draft note preserved",
   });
   await expect(edited).toBeFocused();
+  const deskLayout = page.getByRole("button", {
+    name: "Desk layout",
+    exact: true,
+  });
+  await expect(deskLayout).toHaveAccessibleDescription("1 pin");
   await edited.press("Enter");
+  await expect(note).toHaveValue("Draft note preserved");
+  await expect(
+    detail.getByRole("button", { name: "Remove tag Desk layout" }),
+  ).toBeVisible();
   await detail.getByRole("button", { name: "Delete pin" }).click();
   await expect(
     detail.getByRole("button", { name: "Cancel", exact: true }),
@@ -315,7 +390,246 @@ test("keeps draft note and tags after a failed save, shows the original, and res
   );
   await detail.getByRole("button", { name: "Delete permanently" }).click();
   await expect(edited).toHaveCount(0);
+  await expect(deskLayout).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "All pins", exact: true }),
+  ).toHaveAccessibleDescription("1 pin");
   await expect(page.getByRole("button", { name: "Add pin" })).toBeFocused();
+});
+
+test("coalesces edits during a PATCH and keeps the draft and focused input through acknowledgements", async ({
+  page,
+}) => {
+  const firstSave = Promise.withResolvers<void>();
+  const secondSave = Promise.withResolvers<void>();
+  const pin = makePin(1);
+  const fixture = await useBoardFixture(page, {
+    pins: [pin],
+    beforeUpdate: async (_, attempt) => {
+      if (attempt === 1) await firstSave.promise;
+      if (attempt === 2) await secondSave.promise;
+    },
+  });
+  await page.clock.install();
+  await page.goto("/");
+  await tileButton(page).click();
+  const queries = fixture.queries.length;
+  const detail = page.getByRole("dialog", { name: "Pin details" });
+  const note = detail.getByRole("textbox", { name: "Note" });
+  const removed = detail.getByRole("button", { name: "Remove tag Album Art" });
+  try {
+    await note.fill("First note");
+    await page.clock.fastForward(400);
+    await expect
+      .poll(() => fixture.updates)
+      .toEqual([{ id: pin.id, data: { note: "First note" } }]);
+    await expect(detail.getByRole("status")).toHaveText("Saving…");
+    await expect(
+      detail.getByRole("searchbox", { name: "Search tags" }),
+    ).toBeEnabled();
+    await note.fill("Second note");
+    await removed.click();
+    await note.fill("Latest note");
+    await page.clock.fastForward(400);
+    expect(fixture.updates).toHaveLength(1);
+
+    firstSave.resolve();
+    await expect
+      .poll(() => fixture.updates)
+      .toEqual([
+        { id: pin.id, data: { note: "First note" } },
+        {
+          id: pin.id,
+          data: {
+            note: "Latest note",
+            tagChanges: { add: [], remove: ["album art"] },
+          },
+        },
+      ]);
+    await expect(note).toHaveValue("Latest note");
+    await expect(note).toBeFocused();
+    await expect(removed).toHaveCount(0);
+    secondSave.resolve();
+    await expect(detail.getByRole("status")).toHaveText("Changes saved.");
+    await expect(note).toBeFocused();
+    expect(fixture.queries).toHaveLength(queries);
+  } finally {
+    firstSave.resolve();
+    secondSave.resolve();
+  }
+
+  await page.reload();
+  await page.getByRole("button", { name: "Open pin: Latest note" }).click();
+  await expect(note).toHaveValue("Latest note");
+  await expect(removed).toHaveCount(0);
+  await expect(
+    detail.getByRole("button", { name: "Remove tag Portrait" }),
+  ).toBeVisible();
+});
+
+test("flushes a note on backdrop dismissal and saves independently while another pin is open", async ({
+  page,
+}) => {
+  const save = Promise.withResolvers<void>();
+  const first = makePin(0);
+  const second = makePin(1);
+  const fixture = await useBoardFixture(page, {
+    pins: [first, second],
+    beforeUpdate: async ({ id }) => {
+      if (id === first.id) await save.promise;
+    },
+  });
+  await page.clock.install();
+  await page.goto("/");
+  const origin = page.getByRole("button", { name: `Open pin: ${first.note}` });
+  await origin.click();
+  const detail = page.getByRole("dialog", { name: "Pin details" });
+  const note = detail.getByRole("textbox", { name: "Note" });
+  try {
+    await note.fill("Flushed on the backdrop");
+    expect(fixture.updates).toHaveLength(0);
+    await page.mouse.click(5, 5);
+    await expect(detail).toHaveCount(0);
+    await expect(origin).toBeFocused();
+    await expect
+      .poll(() => fixture.updates)
+      .toEqual([{ id: first.id, data: { note: "Flushed on the backdrop" } }]);
+    await origin.press("Enter");
+    await expect(note).toHaveValue("Flushed on the backdrop");
+    await expect(detail.getByRole("status")).toHaveText("Saving…");
+    await detail.getByRole("button", { name: "Close" }).click();
+    await page
+      .getByRole("button", { name: `Open pin: ${second.note}` })
+      .click();
+    await note.fill("Edited another pin");
+    await page.clock.fastForward(400);
+    await expect(detail.getByRole("status")).toHaveText("Changes saved.");
+    save.resolve();
+    await expect(page.locator(`[data-pin-id="${first.id}"]`)).toHaveAttribute(
+      "aria-label",
+      "Open pin: Flushed on the backdrop",
+    );
+    await expect(note).toHaveValue("Edited another pin");
+    await expect(note).toBeFocused();
+  } finally {
+    save.resolve();
+  }
+  await note.press("Escape");
+  await expect(detail).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open pin: Edited another pin" }),
+  ).toBeFocused();
+});
+
+test("reopens an unsaved draft and retries it from the board after a closed save fails", async ({
+  page,
+}) => {
+  const pin = makePin(0);
+  const fixture = await useBoardFixture(page, {
+    pins: [pin],
+    failUpdate: true,
+  });
+  await page.goto("/");
+  const tile = page.getByRole("button", { name: `Open pin: ${pin.note}` });
+  const detail = page.getByRole("dialog", { name: "Pin details" });
+  const note = detail.getByRole("textbox", { name: "Note" });
+  await tile.click();
+  await note.fill("Retry after closing");
+  await detail.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Try saving your changes again.",
+  );
+  await expect(tile).toBeFocused();
+  await tile.press("Enter");
+  await expect(note).toHaveValue("Retry after closing");
+  await expect(
+    detail.getByRole("button", { name: "Retry save" }),
+  ).toBeVisible();
+  await note.fill("Retry the newer draft");
+  await note.press("Escape");
+  expect(fixture.updates).toHaveLength(1);
+  await page.getByRole("button", { name: "Retry save" }).click();
+  await expect(
+    page.getByRole("button", { name: "Open pin: Retry the newer draft" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(fixture.updates).toEqual([
+    { id: pin.id, data: { note: "Retry after closing" } },
+    { id: pin.id, data: { note: "Retry the newer draft" } },
+  ]);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Open pin: Retry the newer draft" })
+    .click();
+  await expect(note).toHaveValue("Retry the newer draft");
+});
+
+test("returns focus to Add pin when the restored tile stops matching its filter", async ({
+  page,
+}) => {
+  const save = Promise.withResolvers<void>();
+  const fixture = await useBoardFixture(page, {
+    pins: [makePin(0), makePin(1)],
+    beforeUpdate: () => save.promise,
+  });
+  await page.goto("/?tag=portrait");
+  const tile = page.getByRole("button", { name: "Open pin: Arch study" });
+  await tile.click();
+  const detail = page.getByRole("dialog", { name: "Pin details" });
+  try {
+    await detail.getByRole("button", { name: "Remove tag Portrait" }).click();
+    await expect.poll(() => fixture.updates).toHaveLength(1);
+    await detail.getByRole("button", { name: "Close" }).click();
+    await expect(tile).toBeFocused();
+    save.resolve();
+    await expect(tile).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "No pins match these tags" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^portrait$/i }),
+    ).toHaveAccessibleDescription("0 pins");
+    await expect(page.getByRole("button", { name: "Add pin" })).toBeFocused();
+  } finally {
+    save.resolve();
+  }
+});
+
+test("waits for the in-flight PATCH before deleting and drops any queued edits", async ({
+  page,
+}) => {
+  const save = Promise.withResolvers<void>();
+  const pin = makePin(1);
+  const fixture = await useBoardFixture(page, {
+    pins: [pin],
+    beforeUpdate: () => save.promise,
+  });
+  await page.goto("/");
+  await tileButton(page).click();
+  const detail = page.getByRole("dialog", { name: "Pin details" });
+  const note = detail.getByRole("textbox", { name: "Note" });
+  try {
+    await note.fill("In-flight note");
+    await expect.poll(() => fixture.updates).toHaveLength(1);
+    await note.fill("Queued note");
+    await detail.getByRole("button", { name: "Remove tag Album Art" }).click();
+    await detail
+      .getByRole("button", { name: "Delete pin", exact: true })
+      .click();
+    await detail.getByRole("button", { name: "Delete permanently" }).click();
+    await expect(detail.getByRole("status")).toHaveText("Deleting…");
+    await expect(note).toBeDisabled();
+    expect(fixture.deletions).toHaveLength(0);
+    save.resolve();
+    await expect(detail).toHaveCount(0);
+    await expect(tileButton(page)).toHaveCount(0);
+    expect(fixture.deletions).toEqual([pin.id]);
+    expect(fixture.updates).toEqual([
+      { id: pin.id, data: { note: "In-flight note" } },
+    ]);
+  } finally {
+    save.resolve();
+  }
 });
 
 test("captures the desktop board and detail at their normal dimensions", async ({
@@ -393,7 +707,6 @@ test.describe("on a phone", () => {
       .toBe(800);
     await page.screenshot({ path: testInfo.outputPath("mobile-detail.png") });
     await note.fill("Edited on phone");
-    await detail.getByRole("button", { name: "Save changes" }).tap();
     await expect(detail.getByRole("status")).toHaveText("Changes saved.");
     await detail.getByRole("button", { name: "Close" }).tap();
     await expect(

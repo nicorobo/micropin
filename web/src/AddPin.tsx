@@ -122,7 +122,6 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
           <button
             className={styles.secondaryButton}
             type="button"
-            data-initial-focus={initialUrl ? undefined : true}
             onClick={() => fileInput.current?.click()}
           >
             Choose files
@@ -146,7 +145,7 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
             inputMode="url"
             autoComplete="url"
             placeholder="https://"
-            data-initial-focus={initialUrl ? true : undefined}
+            data-initial-focus
             value={url}
             disabled={saving}
             onChange={(event) => changeUrl(event.target.value)}

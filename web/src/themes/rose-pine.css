@@ -1,0 +1,34 @@
+/* Rosé Pine: https://rosepinetheme.com/palette/ */
+:root[data-theme="rose-pine"],
+[data-theme-preview="rose-pine"] {
+  color-scheme: dark;
+  --background: #191724;
+  --surface: #1f1d2e;
+  --line: #403d52;
+  --divider: #797591;
+  --ink: #e0def4;
+  --muted: #aba7c1;
+  --soft: #26233a;
+  --accent: #ebbcba;
+  --accent-hover: #f5d2d0;
+  --on-accent: #191724;
+  --focus: #ebbcba;
+  --link: #ebbcba;
+  --control-border: #908caa;
+  --control-hover: #2e2a40;
+  --selected-ink: #f3d5d4;
+  --selected-background: #433246;
+  --selected-border: #ebbcba;
+  --field: #191724;
+  --canvas: #15131e;
+  --backdrop: #100e19cc;
+  --drag-overlay: #1f1d2edf;
+  --shadow: #0008;
+  --error: #f5a3bb;
+  --danger: #903552;
+  --danger-hover: #a44260;
+  --on-danger: #fff;
+  --badge: #e0def4;
+  --badge-hover: #ebbcba;
+  --on-badge: #191724;
+}

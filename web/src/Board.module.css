@@ -3,8 +3,8 @@
 }
 
 :global(:root) {
-  color: #1b2722;
-  background: #f8f7f3;
+  color: var(--ink);
+  background: var(--background);
   font-family:
     system-ui,
     -apple-system,
@@ -12,18 +12,7 @@
     sans-serif;
   font-size: 16px;
   font-synthesis: none;
-  accent-color: #276252;
-  --ink: #1b2722;
-  --muted: #505d54;
-  --line: #dedfd6;
-  --surface: #fdfcf9;
-  --soft: #ededeb;
-  --green: #214f42;
-  --green-dark: #163c32;
-  --focus: #237563;
-  --error: #963b34;
-  --gutter: clamp(1rem, 4vw, 3.5rem);
-  --board-width: 96rem;
+  accent-color: var(--accent);
 }
 
 :global(body) {
@@ -60,7 +49,13 @@
 }
 
 :global(a) {
-  color: var(--green);
+  color: var(--link);
+}
+
+:global(input::placeholder),
+:global(textarea::placeholder) {
+  color: var(--muted);
+  opacity: 1;
 }
 
 :global(h1),
@@ -74,94 +69,33 @@
   display: none !important;
 }
 
-.masthead {
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.mastheadInner,
-.main {
-  max-width: var(--board-width);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-.mastheadInner {
-  min-height: 4.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.brand {
-  display: inline-flex;
-  gap: 0.65rem;
-  align-items: center;
-  font-size: 1.32rem;
-  font-weight: 690;
-  letter-spacing: -0.055em;
-}
-
-.brandMark,
-.emptyMark {
-  display: grid;
-  aspect-ratio: 1;
-  place-items: center;
-  color: var(--surface);
-  background: var(--green);
-  border-radius: 0.48rem;
-}
-
-.brandMark {
-  width: 1.85rem;
-}
-
-.brandMark span,
-.emptyMark span {
-  display: block;
-  width: 42%;
-  aspect-ratio: 1;
-  border: 1.5px solid currentColor;
-  border-radius: 50% 50% 50% 14%;
-  transform: translateY(-9%) rotate(-45deg);
-}
-
 .primaryButton,
 .secondaryButton,
 .dangerButton,
 .chip,
 .iconButton,
 .textButton {
-  min-block-size: 2.625rem;
-  min-inline-size: 2.625rem;
+  min-block-size: var(--control-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 0.53rem 0.88rem;
+  gap: 0.4rem;
+  padding: 0.33rem 0.62rem;
   border: 1px solid transparent;
-  border-radius: 0.48rem;
-  font-size: 0.875rem;
-  font-weight: 640;
+  border-radius: var(--control-radius);
+  font-size: var(--control-font-size);
+  font-weight: 400;
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .primaryButton {
-  color: #fff;
-  background: var(--green);
+  color: var(--on-accent);
+  background: var(--accent);
 }
 
 .primaryButton:hover:enabled {
-  background: var(--green-dark);
-}
-
-.plus {
-  margin-top: -0.1rem;
-  font-size: 1.3rem;
-  font-weight: 400;
-  line-height: 0.8;
+  background: var(--accent-hover);
 }
 
 .secondaryButton {
@@ -172,13 +106,13 @@
 
 .secondaryButton:hover:enabled,
 .secondaryButton[aria-pressed="true"] {
-  background: #edf0eb;
-  border-color: #b6c3b9;
+  background: var(--control-hover);
+  border-color: var(--control-border);
 }
 
 .textButton {
   padding-inline: 0.4rem;
-  color: var(--green);
+  color: var(--link);
   background: transparent;
 }
 
@@ -187,19 +121,6 @@
   text-decoration: underline;
 }
 
-.main {
-  padding-top: clamp(1.85rem, 5.3vw, 4.4rem);
-  padding-bottom: 4rem;
-}
-
-.boardHeading {
-  display: grid;
-  justify-items: start;
-  gap: 1.25rem;
-  margin-bottom: 1.5rem;
-}
-
-.boardHeading h1,
 .modalHeader h2,
 .empty h2 {
   font-family: Georgia, "Times New Roman", serif;
@@ -208,112 +129,116 @@
   line-height: 1;
 }
 
-.boardHeading h1 {
-  font-size: clamp(3rem, 6.3vw, 5.7rem);
+.filters {
+  display: grid;
 }
 
-.filters {
+.filterRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.42rem;
-  width: 100%;
+  min-inline-size: 0;
+}
+
+.filterRow + .filterRow {
+  margin-block-start: -1px;
+}
+
+.chip + .chip {
+  margin-block-start: -1px;
 }
 
 .chip {
-  max-width: 100%;
-  min-block-size: 2.5rem;
+  flex: 1;
+  min-inline-size: 0;
   justify-content: flex-start;
-  padding-inline: 0.85rem;
+  padding: 0.45rem 0.85rem;
   border-color: var(--line);
-  border-radius: 99px;
+  border-radius: 0;
   color: var(--muted);
   background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 400;
   white-space: normal;
   overflow-wrap: anywhere;
-  text-align: left;
+  text-align: start;
 }
 
 .chip:hover:enabled {
-  border-color: #8da397;
+  position: relative;
+  border-color: var(--control-border);
 }
 
-.chip[aria-pressed="true"] {
-  color: var(--green-dark);
-  background: #dce9e1;
-  border-color: #a5bbaf;
+.chip:is([aria-pressed="true"], [aria-checked="true"]) {
+  position: relative;
+  z-index: 1;
+  color: var(--selected-ink);
+  background: var(--selected-background);
+  border-color: var(--selected-border);
 }
 
-.grid,
+.tagCount {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 85%, var(--surface));
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[aria-pressed="true"] .tagCount {
+  color: var(--muted);
+}
+
+.tagPlus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-inline-start: 0;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.tagPlus:not([aria-disabled="true"]):hover {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+
+.tagPlus[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.filterRow > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.tagFeedback {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.tagFeedback [role="alert"] {
+  color: var(--error);
+}
+
 .uploadQueue,
 .editableTags {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(0.55rem, 1.5vw, 1.25rem);
-}
-
-.tile {
-  position: relative;
-  min-width: 0;
-  aspect-ratio: 1;
-}
-
-.tileImage {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 0.5rem;
-  background: #e9eae3;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.tileImage:focus-visible {
-  outline-offset: 4px;
-}
-
-.tileImage img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 160ms ease;
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .tileImage:hover img {
-    transform: scale(1.025);
-  }
-}
-
-.attribution {
-  position: absolute;
-  bottom: 0.35rem;
-  left: 0.35rem;
-  display: inline-flex;
-  gap: 0.3rem;
-  align-items: center;
-  min-height: 1.65rem;
-  padding: 0.18rem 0.46rem;
-  border-radius: 0.27rem;
-  color: #fff;
-  background: #1b2722;
-  font-size: 0.71rem;
-  font-weight: 660;
-  text-decoration: none;
-}
-
-.attribution:hover {
-  background: #115643;
-  text-decoration: underline;
 }
 
 .pageEnd {
@@ -329,17 +254,29 @@
   justify-items: center;
   gap: 0.85rem;
   padding: 1.5rem;
-  border: 1px dashed #aab8ad;
+  border: 1px dashed var(--control-border);
   border-radius: 0.65rem;
-  background: #f5f6ef;
+  background: var(--soft);
   text-align: center;
 }
 
 .emptyMark {
+  display: grid;
   width: 2.8rem;
-  color: var(--green);
-  background: #e2ece3;
+  aspect-ratio: 1;
+  place-items: center;
+  color: var(--selected-ink);
+  background: var(--selected-background);
   border-radius: 50%;
+}
+
+.emptyMark span {
+  display: block;
+  width: 42%;
+  aspect-ratio: 1;
+  border: 1.5px solid currentColor;
+  border-radius: 50% 50% 50% 14%;
+  transform: translateY(-9%) rotate(-45deg);
 }
 
 .empty h2 {
@@ -401,21 +338,21 @@
 
 .dragOverlay {
   position: fixed;
-  z-index: 1;
+  z-index: 4;
   inset: 0.6rem;
   display: grid;
   place-items: center;
   border: 2px dashed var(--focus);
   border-radius: 0.65rem;
-  background: #f1f5edcf;
+  background: var(--drag-overlay);
   pointer-events: none;
 }
 
 .dragOverlay span {
   padding: 0.85rem 1.1rem;
   border-radius: 0.5rem;
-  color: var(--surface);
-  background: var(--green);
+  color: var(--on-accent);
+  background: var(--accent);
   font-size: 1.15rem;
   font-weight: 630;
 }
@@ -426,10 +363,10 @@
   max-height: calc(100dvh - 2rem);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 0.95rem;
+  border-radius: 4px;
   color: var(--ink);
   background: var(--surface);
-  box-shadow: 0 1.1rem 3rem #111b1640;
+  box-shadow: 0 1.1rem 3rem var(--shadow);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -439,7 +376,7 @@
 }
 
 .modal::backdrop {
-  background: #13231fb3;
+  background: var(--backdrop);
 }
 
 .modalHeader {
@@ -450,7 +387,7 @@
   gap: 1rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem clamp(1rem, 4vw, 1.5rem);
+  padding: 0.65rem clamp(1rem, 4vw, 1.5rem);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
@@ -460,10 +397,9 @@
 }
 
 .iconButton {
-  min-block-size: 2.75rem;
-  min-inline-size: 2.75rem;
+  min-inline-size: var(--control-height);
   padding: 0;
-  font-size: 1.7rem;
+  font-size: 1.3rem;
   font-weight: 400;
   line-height: 1;
   color: var(--ink);
@@ -475,6 +411,7 @@
   background: var(--soft);
 }
 
+.bulkTagBody,
 .addBody,
 .detailFields {
   display: grid;
@@ -485,7 +422,6 @@
 
 .filePicker,
 .linkInputRow,
-.tagInputRow,
 .actions,
 .imageToolbar {
   display: flex;
@@ -496,9 +432,9 @@
 .filePicker {
   justify-content: space-between;
   padding: 0.85rem;
-  border: 1px dashed #aab8ad;
-  border-radius: 0.55rem;
-  background: #f4f6ef;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--soft);
 }
 
 .filePicker h3,
@@ -530,30 +466,33 @@
 .linkForm label,
 .detailFields label,
 .fieldLabel {
-  font-size: 0.875rem;
-  font-weight: 660;
+  color: var(--muted);
+  font-size: var(--control-font-size);
 }
 
 .linkInputRow input,
-.tagInputRow input,
 .detailFields textarea {
   width: 100%;
   min-width: 0;
-  padding: 0.7rem 0.65rem;
-  border: 1px solid #bdc6bd;
-  border-radius: 0.36rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
   color: var(--ink);
-  background: #fff;
+  background: var(--field);
+  font-size: var(--control-font-size);
 }
 
-.linkInputRow input,
-.tagInputRow input {
-  min-height: 2.625rem;
+.linkInputRow input {
+  min-block-size: var(--control-height);
+}
+
+.linkInputRow button {
+  flex: none;
 }
 
 .detailFields textarea {
   resize: vertical;
-  min-height: 5rem;
+  min-height: 4rem;
   line-height: 1.5;
 }
 
@@ -611,7 +550,7 @@
   overflow: hidden;
   border: 2px solid var(--line);
   border-radius: 0.45rem;
-  background: #ebede7;
+  background: var(--canvas);
 }
 
 .candidate input:checked + .candidateImage {
@@ -650,7 +589,7 @@
   min-width: 0;
   padding: clamp(1rem, 4vw, 1.5rem);
   border-right: 1px solid var(--line);
-  background: #efefe9;
+  background: var(--soft);
 }
 
 .detailCanvas {
@@ -658,7 +597,7 @@
   place-items: center;
   min-height: 9rem;
   border-radius: 0.25rem;
-  background: #e8ebe3;
+  background: var(--canvas);
 }
 
 .detailCanvas img {
@@ -694,6 +633,46 @@
   margin-block: 0.5rem;
 }
 
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  padding-block-end: 0.45rem;
+}
+
+.selectionBar[data-selecting="true"] {
+  position: sticky;
+  inset-block-start: var(--safe-top, 0px);
+  z-index: 1;
+  padding-block: 0.35rem;
+  background: var(--background);
+  border-block-end: 1px solid var(--line);
+}
+
+.selectionCount {
+  margin-inline-end: 0.2rem;
+  color: var(--muted);
+  font-size: var(--control-font-size);
+}
+
+.bulkTagNotice {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--control-font-size);
+}
+
+.bulkTagActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  overflow-wrap: anywhere;
+  font-size: var(--control-font-size);
+}
+
 .editableTags {
   display: flex;
   flex-wrap: wrap;
@@ -705,30 +684,28 @@
   max-width: 100%;
   align-items: center;
   padding-left: 0.55rem;
-  border-radius: 99px;
-  background: #e7eee5;
-  font-size: 0.82rem;
+  border: 1px solid var(--selected-border);
+  border-radius: var(--control-radius);
+  color: var(--selected-ink);
+  background: var(--selected-background);
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 
 .editableTags button {
   flex: none;
-  width: 2rem;
-  height: 2rem;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
   border: 0;
-  border-radius: 99px;
-  color: var(--green);
+  color: var(--selected-ink);
   background: transparent;
-  font-size: 1.12rem;
+  font-size: 1rem;
   line-height: 1;
 }
 
 .editableTags button:hover {
-  background: #d6e6d9;
-}
-
-.detailFields form .primaryButton {
-  justify-self: start;
+  background: var(--control-hover);
 }
 
 .deleteArea {
@@ -748,12 +725,12 @@
 }
 
 .dangerButton {
-  color: #fff;
-  background: #913c35;
+  color: var(--on-danger);
+  background: var(--danger);
 }
 
 .dangerButton:hover:enabled {
-  background: #70302b;
+  background: var(--danger-hover);
 }
 
 .srOnly {
@@ -766,39 +743,7 @@
   white-space: nowrap;
 }
 
-@media (min-width: 480px) {
-  .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 760px) {
-  .grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1060px) {
-  .grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1300px) {
-  .grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 680px) {
-  .mastheadInner {
-    min-height: 4rem;
-  }
-
-  .main {
-    padding-bottom: 2.5rem;
-  }
-
   .modal,
   .wideModal {
     width: calc(100% - 1rem);
@@ -823,16 +768,14 @@
     max-height: none;
   }
 
-  .chip,
-  .primaryButton,
-  .secondaryButton,
-  .attribution,
-  .textButton {
-    min-height: 2.75rem;
+  .filePicker {
+    flex-wrap: wrap;
   }
+}
 
-  .attribution {
-    min-height: 2rem;
-    font-size: 0.74rem;
+@media (pointer: coarse) {
+  .linkInputRow input,
+  .detailFields textarea {
+    font-size: 1rem;
   }
 }

@@ -1,0 +1,219 @@
+.shell {
+  --sidebar-width: 228px;
+  --rail-width: 56px;
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  display: grid;
+  grid-template-columns: calc(var(--sidebar-width) + var(--safe-left)) minmax(
+      0,
+      1fr
+    );
+  min-block-size: 100dvh;
+  padding-inline-end: var(--safe-right);
+  background: var(--background);
+}
+
+.sidebar {
+  --sidebar-header-inset: calc(1rem + var(--safe-top));
+  --sidebar-header-height: calc(44px + var(--sidebar-header-inset));
+  position: sticky;
+  z-index: 2;
+  inset-block-start: 0;
+  block-size: 100dvh;
+  padding-block-end: calc(1rem + var(--safe-bottom));
+  padding-inline-start: var(--safe-left);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block-start: var(--sidebar-header-height);
+  border-inline-end: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.sidebarHeader {
+  position: sticky;
+  z-index: 2;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: var(--sidebar-header-height);
+  padding-block-start: var(--sidebar-header-inset);
+  padding-inline: 1rem;
+  background: var(--surface);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1.32rem;
+  font-weight: 690;
+  letter-spacing: -0.055em;
+}
+
+.brandMark {
+  display: grid;
+  flex: none;
+  inline-size: 1.85rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 0.48rem;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.brandMark::before {
+  inline-size: 42%;
+  aspect-ratio: 1;
+  border: 1.5px solid currentColor;
+  border-radius: 50% 50% 50% 14%;
+  content: "";
+  transform: translateY(-9%) rotate(-45deg);
+}
+
+.sidebarContent {
+  margin-block-start: 0.75rem;
+}
+
+.settings {
+  position: relative;
+  z-index: 1;
+  padding-inline: 1rem;
+}
+
+.filters {
+  margin-block-start: 0.5rem;
+  padding: 5px 1rem;
+}
+
+.toggle {
+  display: none;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  background: var(--surface);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toggleMark,
+.toggleMark::before,
+.toggleMark::after {
+  inline-size: 1rem;
+  block-size: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.toggleMark {
+  position: relative;
+}
+
+.toggleMark::before,
+.toggleMark::after {
+  position: absolute;
+  inset-inline-start: 0;
+  content: "";
+}
+
+.toggleMark::before {
+  transform: translateY(-5px);
+}
+
+.toggleMark::after {
+  transform: translateY(5px);
+}
+
+.toggle[aria-expanded="true"] .toggleMark {
+  background: transparent;
+}
+
+.toggle[aria-expanded="true"] .toggleMark::before {
+  transform: rotate(45deg);
+}
+
+.toggle[aria-expanded="true"] .toggleMark::after {
+  transform: rotate(-45deg);
+}
+
+.main {
+  --board-gutter: clamp(0.625rem, 2.7vw, 2.75rem);
+  inline-size: 100%;
+  max-inline-size: 96rem;
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding-inline: var(--board-gutter);
+  padding-block: calc(clamp(1.25rem, 3.8vw, 3.75rem) + var(--safe-top))
+    calc(5.5rem + var(--safe-bottom));
+}
+
+.addButton {
+  position: fixed;
+  z-index: 3;
+  inset-inline-end: calc(1rem + var(--safe-right));
+  inset-block-end: calc(1rem + var(--safe-bottom));
+  display: grid;
+  inline-size: 3rem;
+  block-size: 3rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.addButton:hover,
+.addButton:active {
+  background: var(--accent-hover);
+}
+
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: calc(var(--rail-width) + var(--safe-left)) minmax(
+        0,
+        1fr
+      );
+  }
+
+  .sidebar {
+    --sidebar-header-inset: calc(0.5rem + var(--safe-top));
+    inline-size: calc(var(--rail-width) + var(--safe-left));
+  }
+
+  .sidebar[data-expanded="true"] {
+    inline-size: calc(var(--sidebar-width) + var(--safe-left));
+  }
+
+  .sidebar[data-expanded="true"] ~ .main [data-selecting="true"] {
+    padding-inline-start: calc(
+      var(--sidebar-width) - var(--rail-width) - var(--board-gutter)
+    );
+  }
+
+  .sidebarHeader {
+    padding-inline: 6px;
+  }
+
+  .toggle {
+    display: grid;
+  }
+
+  .sidebar[data-expanded="false"] .brand,
+  .sidebar[data-expanded="false"] .sidebarContent {
+    display: none;
+  }
+
+  .addButton {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+}

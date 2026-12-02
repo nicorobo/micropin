@@ -1,0 +1,94 @@
+.picker {
+  display: grid;
+  gap: 0.35rem;
+  min-inline-size: 0;
+  font-size: var(--control-font-size);
+}
+
+.picker input {
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  background: var(--field);
+}
+
+.picker p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.options {
+  display: grid;
+  max-block-size: 10rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--line);
+}
+
+.options li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.options button,
+.message button {
+  min-block-size: var(--control-height);
+  padding: 0.3rem 0.55rem;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+}
+
+.options button {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem 0.6rem;
+  inline-size: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.options button:hover:enabled,
+.options button[aria-pressed="true"] {
+  background: var(--control-hover);
+}
+
+.options button[aria-pressed="true"] {
+  color: var(--selected-ink);
+  background: var(--selected-background);
+}
+
+.options button:focus-visible {
+  outline-offset: -3px;
+}
+
+.options small {
+  color: var(--muted);
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--error);
+}
+
+.message button {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .picker input {
+    font-size: 1rem;
+  }
+}

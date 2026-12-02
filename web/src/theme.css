@@ -1,0 +1,22 @@
+@import "./themes/dark.css";
+@import "./themes/light.css";
+@import "./themes/warm.css";
+@import "./themes/nord.css";
+@import "./themes/latte.css";
+@import "./themes/mocha.css";
+@import "./themes/dracula.css";
+@import "./themes/gruvbox-dark.css";
+@import "./themes/solarized-dark.css";
+@import "./themes/rose-pine.css";
+
+:root {
+  --control-height: 2rem;
+  --control-radius: 2px;
+  --control-font-size: 0.8125rem;
+}
+
+:root,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) var(--surface);
+}

@@ -1,0 +1,34 @@
+/* Gruvbox: https://github.com/morhetz/gruvbox/blob/master/colors/gruvbox.vim */
+:root[data-theme="gruvbox-dark"],
+[data-theme-preview="gruvbox-dark"] {
+  color-scheme: dark;
+  --background: #282828;
+  --surface: #32302f;
+  --line: #504945;
+  --divider: #928374;
+  --ink: #fbf1c7;
+  --muted: #bdae93;
+  --soft: #3c3836;
+  --accent: #fabd2f;
+  --accent-hover: #ffd36b;
+  --on-accent: #282828;
+  --focus: #fabd2f;
+  --link: #fabd2f;
+  --control-border: #a89984;
+  --control-hover: #3c3836;
+  --selected-ink: #fbf1c7;
+  --selected-background: #50412d;
+  --selected-border: #d79921;
+  --field: #282828;
+  --canvas: #1d2021;
+  --backdrop: #1d2021cc;
+  --drag-overlay: #32302fdf;
+  --shadow: #0008;
+  --error: #ff9b86;
+  --danger: #9d0006;
+  --danger-hover: #af3028;
+  --on-danger: #fff;
+  --badge: #d5c4a1;
+  --badge-hover: #fbf1c7;
+  --on-badge: #282828;
+}

@@ -1,0 +1,33 @@
+:root[data-theme="light"],
+[data-theme-preview="light"] {
+  color-scheme: light;
+  --background: #f5f7fa;
+  --surface: #fff;
+  --line: #d5dbe4;
+  --divider: #97a5b9;
+  --ink: #1a2637;
+  --muted: #4a596b;
+  --soft: #eef2f8;
+  --accent: #284d8c;
+  --accent-hover: #1c3767;
+  --on-accent: #fff;
+  --focus: #255caa;
+  --link: #284d8c;
+  --control-border: #748398;
+  --control-hover: #e7eef9;
+  --selected-ink: #213d69;
+  --selected-background: #dfebfb;
+  --selected-border: #879fbe;
+  --field: #fff;
+  --canvas: #e5ebf4;
+  --backdrop: #16243e9c;
+  --drag-overlay: #eef2f8e8;
+  --shadow: #131d3347;
+  --error: #972f3a;
+  --danger: #972f3a;
+  --danger-hover: #782833;
+  --on-danger: #fff;
+  --badge: #233550;
+  --badge-hover: #284d8c;
+  --on-badge: #fff;
+}

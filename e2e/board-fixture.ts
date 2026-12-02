@@ -2,10 +2,16 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import sharp from "sharp";
 import {
+  bulkTagSchema,
+  MAX_PIN_TAGS,
   normalizeTag,
+  pinUpdateSchema,
+  type BulkTagResponse,
   type InspectResponse,
   type Pin,
+  type PinUpdate,
   type Tag,
+  type TagWithCount,
 } from "../shared/api";
 import { sampleInspection, samplePin, sampleTags } from "../shared/fixtures";
 
@@ -13,7 +19,6 @@ const album: Tag = sampleTags[0];
 const portrait: Tag = sampleTags[1];
 const design: Tag = { name: "design", label: "Design" };
 const texture: Tag = { name: "texture", label: "Texture" };
-const nature: Tag = { name: "nature", label: "Nature" };
 const candidateUrl = "https://example.com/article";
 
 const titles = [
@@ -127,19 +132,24 @@ function failure(code: string, message: string) {
   return { error: { code, message } };
 }
 
+type Update = { id: string; data: PinUpdate };
+
 type Options = {
   pins?: Pin[];
   pageSize?: number;
   failUpload?: string;
   failUpdate?: boolean;
+  failBulkTag?: boolean;
   failDelete?: boolean;
   failCandidate?: boolean;
+  beforeUpdate?: (update: Update, attempt: number) => Promise<void>;
 };
 
 export async function useBoardFixture(page: Page, options: Options = {}) {
   const pins = [...(options.pins ?? [])];
   let failUpload = options.failUpload;
   let failUpdate = options.failUpdate;
+  let failBulkTag = options.failBulkTag;
   let failDelete = options.failDelete;
   let failCandidate = options.failCandidate;
   let inspectionCount = 0;
@@ -150,6 +160,17 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
     candidateId?: string;
   }[] = [];
   const queries: { cursor: string | null; tags: string[] }[] = [];
+  const updates: Update[] = [];
+  const bulkTags: { pinIds: string[]; label: string }[] = [];
+  const labels = new Map(
+    pins.flatMap((pin) => pin.tags).map(({ name, label }) => [name, label]),
+  );
+  function tagFor(label: string): Tag {
+    const name = normalizeTag(label);
+    if (!labels.has(name)) labels.set(name, label);
+    return { name, label: labels.get(name)! };
+  }
+  const deletions: string[] = [];
   const inspectionRequests: string[] = [];
   const requestedImages: string[] = [];
 
@@ -161,15 +182,20 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
       .split("/");
     const method = request.method();
     if (resource === "tags" && method === "GET") {
-      const tags = new Map(
-        [album, design, nature, portrait, texture].map((tag) => [
-          tag.name,
-          tag,
-        ]),
-      );
-      for (const pin of pins)
-        for (const tag of pin.tags) tags.set(tag.name, tag);
-      return route.fulfill({ json: { tags: [...tags.values()] } });
+      const tags = new Map<string, TagWithCount>();
+      for (const pin of pins) {
+        for (const tag of pin.tags) {
+          const entry = tags.get(tag.name);
+          if (entry) entry.pinCount++;
+          else tags.set(tag.name, { ...tag, pinCount: 1 });
+        }
+      }
+      return route.fulfill({
+        json: {
+          tags: [...tags.values()].sort((a, b) => a.name.localeCompare(b.name)),
+          totalPins: pins.length,
+        },
+      });
     }
 
     if (resource === "pins" && method === "GET") {
@@ -188,6 +214,39 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
           nextCursor: matching.length > next ? String(next) : null,
         },
       });
+    }
+
+    if (resource === "pins" && id === "bulk-tag" && method === "POST") {
+      const { pinIds, label } = bulkTagSchema.parse(request.postDataJSON());
+      bulkTags.push({ pinIds, label });
+      if (failBulkTag) {
+        failBulkTag = false;
+        return route.fulfill({
+          status: 503,
+          json: failure("storage_unavailable", "Try applying this tag again."),
+        });
+      }
+      const name = normalizeTag(label);
+      const results = [...new Set(pinIds)].map(
+        (id): BulkTagResponse["results"][number] => {
+          const index = pins.findIndex((pin) => pin.id === id);
+          if (index === -1) return { status: "missing", id };
+          const pin = pins[index];
+          if (pin.tags.some((tag) => tag.name === name))
+            return { status: "already_tagged", pin };
+          if (pin.tags.length >= MAX_PIN_TAGS)
+            return { status: "at_limit", pin };
+          pins[index] = {
+            ...pin,
+            tags: [...pin.tags, tagFor(label)].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            ),
+            updatedAt: new Date().toISOString(),
+          };
+          return { status: "added", pin: pins[index] };
+        },
+      );
+      return route.fulfill({ json: { results } });
     }
 
     if (resource === "pins" && method === "POST") {
@@ -247,8 +306,22 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
     }
 
     if (resource === "pins" && method === "PATCH") {
-      if (failUpdate) {
-        failUpdate = false;
+      const parsed = pinUpdateSchema.safeParse(request.postDataJSON());
+      if (!parsed.success) {
+        return route.fulfill({
+          status: 400,
+          json: failure(
+            "invalid_request",
+            "Send a note, a list of up to 20 tags, or tag changes.",
+          ),
+        });
+      }
+      const update = { id, data: parsed.data };
+      const attempt = updates.push(update);
+      const fails = failUpdate;
+      failUpdate = false;
+      await options.beforeUpdate?.(update, attempt);
+      if (fails) {
         return route.fulfill({
           status: 503,
           json: failure(
@@ -257,18 +330,44 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
           ),
         });
       }
-      const pin = pins.find((pin) => pin.id === id);
-      if (!pin) throw new Error("Fixture pin missing");
-      const { note, tags } = request.postDataJSON();
-      pin.note = note;
-      pin.tags = tags.map((label: string) => ({
-        name: normalizeTag(label),
-        label,
-      }));
-      return route.fulfill({ json: pin });
+      const index = pins.findIndex((pin) => pin.id === id);
+      if (index === -1) {
+        return route.fulfill({
+          status: 404,
+          json: failure("not_found", "This pin was not found."),
+        });
+      }
+      const pin = pins[index];
+      const { note, tags, tagChanges } = update.data;
+      const saved = new Map(
+        (tags?.map(tagFor) ?? pin.tags).map((tag) => [tag.name, tag]),
+      );
+      for (const name of tagChanges?.remove ?? [])
+        saved.delete(normalizeTag(name));
+      for (const label of tagChanges?.add ?? []) {
+        const tag = tagFor(label);
+        saved.set(tag.name, tag);
+      }
+      if (saved.size > MAX_PIN_TAGS) {
+        return route.fulfill({
+          status: 400,
+          json: failure(
+            "invalid_request",
+            `Each pin can have up to ${MAX_PIN_TAGS} tags.`,
+          ),
+        });
+      }
+      pins[index] = {
+        ...pin,
+        note: note ?? pin.note,
+        tags: [...saved.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        updatedAt: new Date().toISOString(),
+      };
+      return route.fulfill({ json: pins[index] });
     }
 
     if (resource === "pins" && method === "DELETE") {
+      deletions.push(id);
       const index = pins.findIndex((pin) => pin.id === id);
       if (index === -1) {
         return route.fulfill({
@@ -351,6 +450,9 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
   return {
     attempts,
     queries,
+    updates,
+    bulkTags,
+    deletions,
     requestedImages,
     inspectionRequests,
     candidateUrl,

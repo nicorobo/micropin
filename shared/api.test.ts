@@ -20,7 +20,9 @@ test("all sample responses satisfy the shared schemas", () => {
   expect(inspectResponseSchema.parse(sampleInspection)).toEqual(
     sampleInspection,
   );
-  expect(tagListSchema.parse({ tags: sampleTags }).tags).toEqual(sampleTags);
+  const tags = sampleTags.map((tag) => ({ ...tag, pinCount: 1 }));
+  const tagList = { tags, totalPins: 1 };
+  expect(tagListSchema.parse(tagList)).toEqual(tagList);
   expect(apiErrorSchema.parse(sampleExpired)).toEqual(sampleExpired);
 });
 

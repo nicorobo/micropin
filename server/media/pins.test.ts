@@ -7,6 +7,8 @@ import { join } from "node:path";
 import sharp from "sharp";
 import {
   apiErrorSchema,
+  bulkTagResponseSchema,
+  MAX_PIN_TAGS,
   pinPageSchema,
   pinSchema,
   tagListSchema,
@@ -198,9 +200,10 @@ test("uses both tags for filtering across stable cursor pages and rolls back a f
     const tags = tagListSchema.parse(
       await (await app.request("/api/tags")).json(),
     );
+    expect(tags.totalPins).toBe(4);
     expect(tags.tags).toEqual([
-      { name: "album art", label: "Ａlbum   Art" },
-      { name: "portrait", label: "Portrait" },
+      { name: "album art", label: "Ａlbum   Art", pinCount: 4 },
+      { name: "portrait", label: "Portrait", pinCount: 3 },
     ]);
     data.db.exec(`
       CREATE TRIGGER reject_blocked_tag BEFORE INSERT ON pin_tags
@@ -217,9 +220,114 @@ test("uses both tags for filtering across stable cursor pages and rolls back a f
     );
     const unchanged = board.pins.find((pin) => pin.id === pins[0]!.id);
     expect(unchanged?.note).toBe("Original note");
-    expect(unchanged?.tags).toEqual(tags.tags);
+    expect(unchanged?.tags).toEqual([
+      { name: "album art", label: "Ａlbum   Art" },
+      { name: "portrait", label: "Portrait" },
+    ]);
     const cleared = await edit(app, pins[0]!.id, { tags: [] });
     expect(pinSchema.parse(await cleared.json()).tags).toEqual([]);
+    const remaining = tagListSchema.parse(
+      await (await app.request("/api/tags")).json(),
+    );
+    expect(remaining.totalPins).toBe(4);
+    expect(remaining.tags.map(({ pinCount }) => pinCount)).toEqual([3, 2]);
+  } finally {
+    data.close();
+  }
+});
+
+test("bulk tagging is additive and retryable, with per-pin outcomes and transactional rollback", async () => {
+  const data = testData();
+  try {
+    const app = appFor(data.db, data.local);
+    const image = await jpeg();
+    const [target, existing, full, deleted] = await Promise.all(
+      Array.from({ length: 4 }, async () =>
+        pinSchema.parse(await (await upload(app, image)).json()),
+      ),
+    );
+    await edit(app, target.id, { note: "Keep this", tags: ["Reference"] });
+    await edit(app, existing.id, {
+      note: "Reject rollback",
+      tags: ["Album Art"],
+    });
+    await edit(app, full.id, {
+      tags: Array.from({ length: MAX_PIN_TAGS }, (_, index) => `Tag ${index}`),
+    });
+    expect(
+      (await app.request(`/api/pins/${deleted.id}`, { method: "DELETE" }))
+        .status,
+    ).toBe(204);
+
+    const bulkTag = (pinIds: string[], label: string) =>
+      app.request("/api/pins/bulk-tag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinIds, label }),
+      });
+    const ids = [target.id, existing.id, full.id, deleted.id, target.id];
+    const result = await bulkTag(ids, "  ALBUM  art ");
+    expect(result.status).toBe(200);
+    const { results } = bulkTagResponseSchema.parse(await result.json());
+    expect(results.map(({ status }) => status)).toEqual([
+      "added",
+      "already_tagged",
+      "at_limit",
+      "missing",
+    ]);
+    expect(results[0]).toMatchObject({
+      pin: {
+        note: "Keep this",
+        tags: [
+          { name: "album art", label: "Album Art" },
+          { name: "reference", label: "Reference" },
+        ],
+      },
+    });
+    expect(results[3]).toEqual({ status: "missing", id: deleted.id });
+    const retried = bulkTagResponseSchema.parse(
+      await (await bulkTag(ids, "album art")).json(),
+    );
+    const added = results[0];
+    if (added.status !== "added")
+      throw new Error("Expected the tag to be added.");
+    expect(retried.results[0]).toEqual({
+      status: "already_tagged",
+      pin: added.pin,
+    });
+
+    const saved = await edit(app, target.id, {
+      note: "Updated",
+      tagChanges: { add: ["Texture"], remove: ["reference"] },
+    });
+    expect(saved.status).toBe(200);
+    expect(
+      pinSchema.parse(await saved.json()).tags.map(({ label }) => label),
+    ).toEqual(["Album Art", "Texture"]);
+    const overLimit = await edit(app, full.id, {
+      note: "Uncommitted",
+      tagChanges: { add: ["Extra"], remove: [] },
+    });
+    expect(overLimit.status).toBe(400);
+
+    data.db.exec(`
+      CREATE TRIGGER reject_batch_tag BEFORE INSERT ON pin_tags
+      WHEN NEW.tag_name = 'rollback' AND
+        (SELECT note FROM pins WHERE id = NEW.pin_id) = 'Reject rollback'
+      BEGIN SELECT RAISE(ABORT, 'tag rejected'); END;
+    `);
+    expect((await bulkTag([target.id, existing.id], "Rollback")).status).toBe(
+      500,
+    );
+    const list = pinPageSchema.parse(
+      await (await app.request("/api/pins")).json(),
+    );
+    expect(list.pins.find(({ id }) => id === full.id)?.note).toBe("");
+    expect(
+      list.pins
+        .flatMap(({ tags }) => tags)
+        .some(({ name }) => ["rollback", "extra"].includes(name)),
+    ).toBe(false);
   } finally {
     data.close();
   }
@@ -330,6 +438,9 @@ test("recovers interrupted writes and deletes from the SQLite journal after rest
     const saved = await upload(reopened, bytes, { key });
     expect(saved.status).toBe(201);
     const pin = pinSchema.parse(await saved.json());
+    expect((await edit(reopened, pin.id, { tags: ["Portrait"] })).status).toBe(
+      200,
+    );
     expect(
       (await reopened.request(`/api/pins/${pin.id}`, { method: "DELETE" }))
         .status,
@@ -337,6 +448,10 @@ test("recovers interrupted writes and deletes from the SQLite journal after rest
     expect((await reopened.request(pin.media.original.url)).status).toBe(404);
     expect(data.db.query("SELECT status FROM pins").get()).toEqual({
       status: "deleting",
+    });
+    expect(await (await reopened.request("/api/tags")).json()).toEqual({
+      tags: [],
+      totalPins: 0,
     });
     expect(readdirSync(data.directory)).toHaveLength(2);
 

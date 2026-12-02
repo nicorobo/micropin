@@ -1,0 +1,169 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  min-inline-size: 0;
+  aspect-ratio: 1;
+}
+
+/* Paint only the grid lines backed by tiles. The grid clips the outside edges. */
+.tile::before,
+.tile::after {
+  position: absolute;
+  inset-inline-start: -1px;
+  background: var(--divider);
+  pointer-events: none;
+  content: "";
+}
+
+.tile::before {
+  inset-block-start: -1px;
+  inset-inline-end: 0;
+  block-size: 1px;
+}
+
+.tile::after {
+  inset-block: 0;
+  inline-size: 1px;
+}
+
+.tileImage {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--surface);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tileImage:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.tileImage[aria-pressed] {
+  scroll-margin-block-start: 4.5rem;
+}
+
+.tileImage[aria-pressed="true"]::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--accent);
+  pointer-events: none;
+  content: "";
+}
+
+.tileImage[aria-pressed="true"]:focus-visible::after {
+  border-color: var(--focus);
+}
+
+.selectionMark {
+  position: absolute;
+  inset-block-start: 0.4rem;
+  inset-inline-start: 0.4rem;
+  display: grid;
+  place-items: center;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border: 1px solid var(--on-badge);
+  border-radius: 1px;
+  color: var(--on-badge);
+  background: color-mix(in srgb, var(--badge) 88%, transparent);
+}
+
+.tileImage[aria-pressed="true"] .selectionMark {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.tileImage[aria-pressed="true"] .selectionMark::after {
+  inline-size: 0.5rem;
+  block-size: 0.25rem;
+  border-inline-start: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-1px) rotate(-45deg);
+  content: "";
+}
+
+.tileImage img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  transition: transform 160ms ease;
+}
+
+.tileLink {
+  position: absolute;
+  inset-block-end: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 0.27rem;
+  color: var(--on-badge);
+  background: var(--badge);
+  line-height: 1;
+  text-decoration: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tileLink:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .tile:hover .tileLink {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tileLink:hover {
+    background: var(--badge-hover);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tileImage:hover img {
+    transform: scale(1.025);
+  }
+}
+
+@media (min-width: 480px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 940px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1180px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1390px) {
+  .grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
