@@ -14,7 +14,7 @@ All URLs are relative to the Micropin origin. JSON responses use the shapes in [
 | `GET /api/imports/:importId/candidates/:candidateId`            | Validated temporary image served from Micropin.                                                                                                                                                               |
 | `GET /api/media/:pinId/:variant`                                | Stored image. Variant is `original`, `320`, or `640`. Thumbnail size identifies the upper bound for the longest edge.                                                                                         |
 
-Failures use `{ error: { code, message } }`. An expired inspection returns `410 import_expired`. The owner can retry inspection using the original URL or attach an image while preserving the source link. A failed storage operation returns `503 storage_unavailable`. Unknown pins return `404 not_found`. A duplicate save key used with different input returns `409 idempotency_conflict`. Width and height reflect displayed orientation.
+Failures use `{ error: { code, message } }`. An expired inspection returns `410 import_expired`. The owner can retry inspection using the original URL or attach an image while preserving the source link. A failed storage operation returns `503 storage_unavailable`. Unknown pins return `404 not_found`. Reusing a save key with different input or after deleting its pin returns `409 idempotency_conflict`. Width and height reflect displayed orientation.
 
 ## Development
 

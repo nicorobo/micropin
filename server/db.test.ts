@@ -19,6 +19,7 @@ test("migrates a fresh database and reopens it with WAL and foreign keys enabled
       });
       expect(db.query("SELECT name FROM schema_migrations").all()).toEqual([
         { name: "001_initial.sql" },
+        { name: "002_retired_save_keys.sql" },
       ]);
     } finally {
       db.close();
