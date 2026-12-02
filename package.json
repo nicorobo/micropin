@@ -14,7 +14,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "check": "bun run format:check && bun run typecheck && bun test && bun run build",
-    "test:e2e": "playwright test",
+    "test:e2e": "bun run build && playwright test && playwright test --config playwright.connected.config.ts",
     "check:avif": "bun scripts/check-avif.ts"
   },
   "dependencies": {

@@ -70,6 +70,10 @@ MICROPIN_PORT=3001 docker compose -p micropin-restored up -d
 
 Open the restored board, check the latest notes and tags, and open an original from an existing pin. Keep the archived data until you verify the restore.
 
+## Spotify artwork
+
+Micropin retains the downloaded artwork and a link to its source. Spotify’s Developer Terms limit local cover-art caching to temporary use. Confirm permission for durable storage before distributing this integration. [Spotify Developer Terms, Section IV](https://developer.spotify.com/terms#iv-restrictions)
+
 ## Development and verification
 
 Use Bun 1.4.5. Run `bun install --frozen-lockfile`, then `bun run dev` to serve the development UI at [localhost:5173](http://localhost:5173).
@@ -77,4 +81,7 @@ Use Bun 1.4.5. Run `bun install --frozen-lockfile`, then `bun run dev` to serve 
 - `bun run check` runs formatting, TypeScript, unit and integration tests, and the production build.
 - `bunx playwright install chromium` installs the browser for `bun run test:e2e`.
 - `docker build -t micropin:local .` verifies AVIF encoding in the runtime image.
+- `bun scripts/smoke-compose.ts local` verifies a fresh Compose install, restart, backup, and restore.
+- `bun scripts/smoke-compose.ts s3` runs the same checks against a temporary RustFS service and separate buckets. It requires the AWS CLI.
 - `bun scripts/check-s3.ts` verifies write, stream, and delete in a configured S3 test bucket.
+- `bun scripts/check-providers.ts` runs live Spotify and Bandcamp checks. CI uses deterministic provider fixtures.

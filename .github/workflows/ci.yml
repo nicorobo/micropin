@@ -11,4 +11,14 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run check
-      - run: docker build -t micropin:ci .
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore
+      - run: docker build -t micropin:local .
+      - run: bun scripts/smoke-compose.ts local
+      - run: bun scripts/smoke-compose.ts s3
