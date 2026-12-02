@@ -5,6 +5,9 @@ export default defineConfig({
   build: { outDir: "../dist/web", emptyOutDir: true },
   server: {
     port: 5173,
-    proxy: { "/api": "http://127.0.0.1:3000" },
+    strictPort: true,
+    proxy: {
+      "/api": { target: "http://127.0.0.1:3000", changeOrigin: false },
+    },
   },
 });

@@ -54,4 +54,6 @@ The merged application passed `bun run check` (27 tests, 215 assertions, formatt
 - Both live smoke runs saved Spotify albums, tracks, and a short link, Bandcamp albums and tracks, and a candidate chosen from a page without Open Graph artwork. They checked the retained source URL and original and AVIF downloads before removing the temporary samples.
 - `MICROPIN_IMAGE=micropin:verify-amd64 MICROPIN_SMOKE_PORT=19441 bun scripts/smoke-compose.ts local` passed against the Linux amd64 image.
 
+The documented `bun run dev` entry point also passed an upload through the Vite proxy at port 5173. The API returned the saved portrait at 120×244 and streamed its AVIF thumbnail through that same origin.
+
 CI is configured for those checks with deterministic fixtures. The project has a locally built image and no configured registry destination. Spotify’s Developer Terms restrict indefinite retention and limit cover-art caching to temporary use. See [Spotify Developer Terms, Section IV.3](https://developer.spotify.com/terms).
