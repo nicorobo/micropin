@@ -1,4 +1,5 @@
-FROM oven/bun:1.4.5-debian AS build
+# The browser bundle is portable. Build it natively when targeting another CPU.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-debian AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
