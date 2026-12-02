@@ -187,20 +187,26 @@ test("selects a page candidate by keyboard, remembers the save key, and attaches
 test("scrolls through AND-filtered pages, lazy-loads thumbnails, and restores filters from history", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1190, height: 620 });
-  const fixture = await useBoardFixture(page, {
-    pins: Array.from({ length: 42 }, (_, index) => makePin(index)),
-  });
+  await page.setViewportSize({ width: 390, height: 510 });
+  const pins = Array.from({ length: 82 }, (_, index) => makePin(index));
+  const fixture = await useBoardFixture(page, { pins, pageSize: 60 });
   await page.goto("/");
-  await expect(tileButton(page)).toHaveCount(24);
+  await expect(tileButton(page)).toHaveCount(60);
   const first = await tileButton(page).first().boundingBox();
   expect(first!.width).toBeCloseTo(first!.height, 0);
   await expect(tileButton(page).first()).toHaveAccessibleName(
     "Open pin: Poster in clay and blue",
   );
-  expect(
-    await tileButton(page).nth(23).locator("img").getAttribute("loading"),
-  ).toBe("lazy");
+  const firstThumb = pins[0].media.thumbnails[0].url;
+  const distantThumb = pins[59].media.thumbnails[0].url;
+  await expect
+    .poll(() => fixture.requestedImages.includes(firstThumb))
+    .toBe(true);
+  expect(fixture.requestedImages).not.toContain(distantThumb);
+  await tileButton(page).nth(59).scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => fixture.requestedImages.includes(distantThumb))
+    .toBe(true);
   expect(
     fixture.requestedImages.every((path) => /\/(320|640)$/.test(path)),
   ).toBe(true);
@@ -210,12 +216,12 @@ test("scrolls through AND-filtered pages, lazy-loads thumbnails, and restores fi
   await expect
     .poll(() => new URL(page.url()).searchParams.getAll("tag"))
     .toEqual(["album art", "portrait"]);
-  await expect(tileButton(page)).toHaveCount(24);
+  await expect(tileButton(page)).toHaveCount(60);
   const load = page.getByRole("button", { name: "Load more" });
   await load.scrollIntoViewIfNeeded();
-  await expect(tileButton(page)).toHaveCount(33);
+  await expect(tileButton(page)).toHaveCount(65);
   expect(fixture.queries).toContainEqual({
-    cursor: "24",
+    cursor: "60",
     tags: ["album art", "portrait"],
   });
   await page.getByRole("button", { name: "Nature", exact: true }).click();
