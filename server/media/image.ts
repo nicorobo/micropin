@@ -120,7 +120,10 @@ async function inspectImage(bytes: Uint8Array<ArrayBuffer>) {
 
 function decodeFailure(error: unknown): never {
   if (error instanceof ApiFailure) throw error;
-  if (error instanceof Error && /pixel limit exceeded/i.test(error.message)) {
+  if (
+    error instanceof Error &&
+    /pixel limit exceeded|exceeds (?:the )?pixel limit/i.test(error.message)
+  ) {
     throw imageTooLarge();
   }
   throw unsupportedImage();

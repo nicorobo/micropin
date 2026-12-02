@@ -12,7 +12,7 @@ export class LocalStorage implements ImageStorage {
     return join(this.root, key);
   }
 
-  async write(key: string, bytes: Uint8Array<ArrayBuffer>) {
+  async write(key: string, bytes: Uint8Array<ArrayBuffer>, _mime?: string) {
     const path = this.path(key);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     // A pending DB record already owns this immutable key, including if the

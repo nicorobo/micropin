@@ -132,6 +132,14 @@ export class PinStore {
       .get(key);
   }
 
+  hasRetiredKey(key: string) {
+    return (
+      this.db
+        .query("SELECT 1 FROM retired_save_keys WHERE idempotency_key = ?")
+        .get(key) !== null
+    );
+  }
+
   list(limit: number, cursor: string | undefined, tags: string[]): PinPage {
     const matchedTags = [...new Set(tags.map(normalizeTag))];
     const where = ["pins.status = 'ready'"];
@@ -270,6 +278,13 @@ export class PinStore {
 
   forget(row: PinRow) {
     this.db.transaction(() => {
+      this.db.run(
+        `
+        INSERT OR IGNORE INTO retired_save_keys (idempotency_key)
+        SELECT idempotency_key FROM pins WHERE id = ? AND status = 'deleting'
+      `,
+        [row.id],
+      );
       this.db.run("DELETE FROM pins WHERE id = ? AND status != 'ready'", [
         row.id,
       ]);
