@@ -72,7 +72,7 @@ Open the restored board, check the latest notes and tags, and open an original f
 
 ## Spotify artwork
 
-Micropin retains the downloaded artwork and a link to its source. Spotify’s Developer Terms limit local cover-art caching to temporary use. Confirm permission for durable storage before distributing this integration. [Spotify Developer Terms, Section IV](https://developer.spotify.com/terms#iv-restrictions)
+Micropin retains the downloaded artwork and a link to its source. Spotify’s Developer Terms limit local cover-art caching to temporary use. Confirm permission for durable storage before distributing this integration. [Spotify Developer Terms, Section IV](https://developer.spotify.com/terms)
 
 ## Development and verification
 
