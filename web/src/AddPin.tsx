@@ -5,7 +5,13 @@ import {
   type InspectResponse,
   type Pin,
 } from "../../shared/api";
-import { BoardApiError, errorMessage, inspectLink, saveCandidate } from "./api";
+import {
+  BoardApiError,
+  errorMessage,
+  inspectLink,
+  saveCandidate,
+  uuid,
+} from "./api";
 import { SourceLink } from "./SourceLink";
 import controls from "./Controls.module.css";
 import feedback from "./Feedback.module.css";
@@ -75,7 +81,7 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
   async function save() {
     if (!inspection || !candidateId || saving || expired) return;
     const identity = `${inspection.importId}:${candidateId}`;
-    const key = keys.current.get(identity) ?? crypto.randomUUID();
+    const key = keys.current.get(identity) ?? uuid();
     keys.current.set(identity, key);
     setSaving(true);
     setFailure("");

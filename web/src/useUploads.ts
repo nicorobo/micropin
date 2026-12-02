@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { MAX_IMAGE_BYTES, type Pin } from "../../shared/api";
-import { BoardApiError, errorMessage, uploadPin } from "./api";
+import { BoardApiError, errorMessage, uploadPin, uuid } from "./api";
 
 type Upload = { key: string; file: File; sourceUrl?: string };
 export type UploadStatus = Upload & { error?: string; retryable?: boolean };
@@ -44,7 +44,7 @@ export function useUploads(onSave: (file: File, pin: Pin) => void) {
 
   function add(files: File[], sourceUrl?: string) {
     const uploads = files.map((file) => {
-      const upload = { key: crypto.randomUUID(), file, sourceUrl };
+      const upload = { key: uuid(), file, sourceUrl };
       if (file.size > MAX_IMAGE_BYTES) {
         return {
           ...upload,

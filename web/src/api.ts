@@ -124,6 +124,16 @@ export async function deletePin(id: string) {
   }
 }
 
+// crypto.randomUUID is missing outside secure contexts (plain-http LAN pages).
+export function uuid(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"));
+  const join = (start: number, end: number) => hex.slice(start, end).join("");
+  return `${join(0, 4)}-${join(4, 6)}-${join(6, 8)}-${join(8, 10)}-${join(10, 16)}`;
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof BoardApiError) return error.message;
   if (error instanceof TypeError)
