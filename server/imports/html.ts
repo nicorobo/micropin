@@ -111,7 +111,7 @@ export function looksLikeHtml(bytes: Uint8Array<ArrayBuffer>) {
 }
 
 export function readPage(bytes: Uint8Array<ArrayBuffer>): PageMetadata {
-  const root = parse(decoder.decode(bytes), { scriptingEnabled: true });
+  const root = parse(decoder.decode(bytes), { scriptingEnabled: false });
   let title = "";
   let openGraphTitle = "";
   let hasBandcampMarkup = false;

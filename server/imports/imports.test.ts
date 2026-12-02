@@ -184,15 +184,16 @@ test("an unusable Open Graph image leaves a ranked, deduplicated picture picker 
   const { inspect, visits } = fixture({
     [url]: html(
       `<title>Gallery</title>
-       <meta property="og:image" content="unavailable.png">
+       <meta property="og:image" content="pixel.png">
        <img width="1" height="1" src="../tracking.png">
        <img src="thumbnail.png">
        <picture>
          <source srcset="large.png 1280w, twin.png 640w">
          <img src="fallback.png" srcset="large.png 2x">
        </picture>
-       <img data-src="portrait.png">`,
+       <noscript><img data-src="portrait.png"></noscript>`,
     ),
+    "https://example.net/gallery/pixel.png": small,
     "https://example.net/gallery/thumbnail.png": small,
     "https://example.net/gallery/large.png": green,
     "https://example.net/gallery/twin.png": green,
