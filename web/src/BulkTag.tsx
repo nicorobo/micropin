@@ -3,8 +3,11 @@ import { normalizeTag, type Pin, type Tag } from "../../shared/api";
 import { errorMessage } from "./api";
 import { Modal } from "./Modal";
 import { TagPicker } from "./TagPicker";
-import { countAssignedTags } from "./useBoard";
-import styles from "./Board.module.css";
+import { countAssignedTags } from "./useBoardSelection";
+import controls from "./Controls.module.css";
+import feedback from "./Feedback.module.css";
+import modal from "./Modal.module.css";
+import styles from "./BulkTag.module.css";
 
 type Props = {
   pins: Pin[];
@@ -53,7 +56,7 @@ export function BulkTag({
       returnFocus={returnFocus}
       fallbackFocus={fallbackFocus}
     >
-      <div className={styles.bulkTagBody}>
+      <div className={modal.body}>
         <TagPicker
           tags={tags}
           error={tagsError}
@@ -65,7 +68,7 @@ export function BulkTag({
           disabled={busy}
         />
         {error && (
-          <p className={styles.error} role="alert">
+          <p className={feedback.error} role="alert">
             {error}
           </p>
         )}
@@ -73,7 +76,7 @@ export function BulkTag({
           {label && <span>{label}</span>}
           <button
             type="button"
-            className={styles.primaryButton}
+            className={controls.primaryButton}
             disabled={busy || !canApply}
             onClick={() => void apply()}
           >

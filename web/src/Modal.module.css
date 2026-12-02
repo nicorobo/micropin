@@ -1,0 +1,61 @@
+.modal {
+  width: min(35rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1.1rem 3rem var(--shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.wideModal {
+  width: min(78rem, calc(100% - 2rem));
+}
+
+.modal::backdrop {
+  background: var(--backdrop);
+}
+
+.modalHeader {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem clamp(1rem, 4vw, 1.5rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.modalHeader h2 {
+  font-size: clamp(1.68rem, 5vw, 2.2rem);
+}
+
+.body {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+@media (max-width: 680px) {
+  .modal,
+  .wideModal {
+    width: calc(100% - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+}

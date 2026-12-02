@@ -413,6 +413,10 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Close" }).tap();
     await tiles(page).first().tap();
     await expectDialogPalette(page, "Pin details");
+    const detailImage = page
+      .getByRole("dialog", { name: "Pin details" })
+      .getByRole("img");
+    await detailImage.evaluate((image) => (image as HTMLImageElement).decode());
     await page.screenshot({ path: testInfo.outputPath("phone-details.png") });
     await page.touchscreen.tap(1, 1);
     await expect(page.getByRole("dialog")).toBeHidden();
@@ -437,6 +441,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Close" }).tap();
     await tiles(page).first().tap();
     await expectDialogPalette(page, "Pin details");
+    await detailImage.evaluate((image) => (image as HTMLImageElement).decode());
     await page.screenshot({ path: testInfo.outputPath("narrow-details.png") });
   });
 });

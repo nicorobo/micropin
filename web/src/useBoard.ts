@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  MAX_TAG_FILTERS,
   normalizeTag,
   tagNameSchema,
   type Pin,
@@ -8,22 +9,11 @@ import {
 } from "../../shared/api";
 import { errorMessage, listPins, listTags } from "./api";
 
-export const tagLimit = 20;
-
-export function countAssignedTags(pins: Pin[]) {
-  const counts = new Map<string, number>();
-  for (const pin of pins) {
-    for (const { name } of pin.tags)
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
-  return counts;
-}
-
 function readFilters() {
   const filters = new URLSearchParams(location.search).getAll("tag");
   return [...new Set(filters.map(normalizeTag).filter(Boolean))]
     .filter((tag) => tagNameSchema.safeParse(tag).success)
-    .slice(0, tagLimit);
+    .slice(0, MAX_TAG_FILTERS);
 }
 
 export function useFilters() {
@@ -55,6 +45,12 @@ type Result = PinPage & {
   busy: boolean;
 };
 
+export function pinMatchesFilters(pin: Pin, filters: string[]) {
+  return filters.every((filter) =>
+    pin.tags.some(({ name }) => name === filter),
+  );
+}
+
 function comparePins(left: Pin, right: Pin) {
   if (left.createdAt !== right.createdAt)
     return left.createdAt > right.createdAt ? -1 : 1;
@@ -64,12 +60,7 @@ function comparePins(left: Pin, right: Pin) {
 
 function applyChange(result: Result, id: string, pin: Pin | null): Result {
   const index = result.pins.findIndex((item) => item.id === id);
-  const matches =
-    pin &&
-    result.filters.every((filter) =>
-      pin.tags.some(({ name }) => name === filter),
-    );
-  if (!pin || !matches) {
+  if (!pin || !pinMatchesFilters(pin, result.filters)) {
     return index === -1
       ? result
       : {
@@ -90,13 +81,13 @@ function applyChange(result: Result, id: string, pin: Pin | null): Result {
   return result;
 }
 
-export function usePins(filters: string[], revision: number) {
+export function usePins(filters: string[]) {
   const [result, setResult] = useState<Result | null>(null);
   const active = useRef<{
     controller: AbortController;
     changes: Map<string, Pin | null>;
   }>(null);
-  const scope = JSON.stringify([revision, filters]);
+  const scope = JSON.stringify(filters);
   const current = result?.scope === scope ? result : null;
 
   function request(cursor: string | null, previous?: Result) {

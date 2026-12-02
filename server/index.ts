@@ -4,8 +4,10 @@ import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { S3Storage, s3Options } from "./deployment/s3";
 import { createImportService } from "./imports";
-import { createPinRoutes, LocalStorage, recoverPinMedia } from "./media";
+import { createPinRoutes, LocalStorage } from "./media";
 import { validateImage } from "./media/image";
+import { createPinMedia } from "./media/service";
+import { PinStore } from "./media/store";
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -23,17 +25,23 @@ const storage =
     : new LocalStorage(join(dataDir, "images"));
 const db = openDatabase(join(dataDir, "micropin.sqlite"));
 const imports = createImportService({ validateImage });
+const store = new PinStore(db);
+const media = createPinMedia({
+  store,
+  storage,
+  resolveImport: imports.resolve,
+});
 
 const app = createApp({
   port,
   publicOrigin: process.env.PUBLIC_ORIGIN,
   dev: process.env.NODE_ENV !== "production",
-  pinRoutes: createPinRoutes({ db, storage, resolveImport: imports.resolve }),
+  pinRoutes: createPinRoutes({ store, media }),
   importRoutes: imports.routes,
 });
 
 function recover() {
-  return recoverPinMedia(db, storage).catch(() => {
+  return media.recover().catch(() => {
     console.warn("Some image storage cleanup is pending. Micropin will retry.");
   });
 }

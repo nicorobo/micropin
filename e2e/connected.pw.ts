@@ -1,6 +1,36 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import sharp from "sharp";
-import { pinPageSchema } from "../shared/api";
+import {
+  bulkTagSchema,
+  DEFAULT_PAGE_SIZE,
+  MAX_PIN_TAGS,
+  pinPageSchema,
+} from "../shared/api";
+
+test.beforeEach(async ({ request }) => {
+  expect((await request.post("/__test/reset")).status()).toBe(204);
+});
+
+async function uploadPortraits(
+  request: APIRequestContext,
+  origin: string,
+  count: number,
+) {
+  const buffer = await sharp({
+    create: { width: 440, height: 660, channels: 3, background: "#762f36" },
+  })
+    .jpeg()
+    .toBuffer();
+  for (let index = 0; index < count; index++) {
+    const response = await request.post("/api/pins", {
+      headers: { Origin: origin, "Idempotency-Key": crypto.randomUUID() },
+      multipart: {
+        file: { name: "portrait.jpg", mimeType: "image/jpeg", buffer },
+      },
+    });
+    expect(response.status()).toBe(201);
+  }
+}
 
 test("uploads, edits, filters, and reads saved provider artwork through Micropin", async ({
   page,
@@ -177,20 +207,7 @@ test.describe("on a phone", () => {
     request,
     baseURL,
   }, testInfo) => {
-    const bytes = await sharp({
-      create: { width: 440, height: 660, channels: 3, background: "#762f36" },
-    })
-      .jpeg()
-      .toBuffer();
-    for (let index = 0; index < 28; index++) {
-      const response = await request.post("/api/pins", {
-        headers: { Origin: baseURL!, "Idempotency-Key": crypto.randomUUID() },
-        multipart: {
-          file: { name: "portrait.jpg", mimeType: "image/jpeg", buffer: bytes },
-        },
-      });
-      expect(response.status()).toBe(201);
-    }
+    await uploadPortraits(request, baseURL!, DEFAULT_PAGE_SIZE + 4);
 
     const requests: string[] = [];
     page.on("request", (item) => requests.push(new URL(item.url()).pathname));
@@ -203,7 +220,7 @@ test.describe("on a phone", () => {
     await page.goto("/");
     await firstAvif;
     const tiles = page.getByRole("button", { name: /^Open pin/ });
-    await expect(tiles).toHaveCount(24);
+    await expect(tiles).toHaveCount(DEFAULT_PAGE_SIZE);
     await expect(tiles.last().locator("img")).toHaveAttribute(
       "loading",
       "lazy",
@@ -215,7 +232,7 @@ test.describe("on a phone", () => {
     });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await cursorRequest;
-    await expect.poll(() => tiles.count()).toBeGreaterThan(24);
+    await expect(tiles).toHaveCount(DEFAULT_PAGE_SIZE + 4);
     await page.screenshot({
       path: testInfo.outputPath("phone-paginated-board.png"),
     });
@@ -231,5 +248,167 @@ test.describe("on a phone", () => {
     await expect(
       page.getByRole("dialog", { name: "Pin details" }),
     ).toBeVisible();
+  });
+
+  test("selects across real cursor pages after a deletion and retries a bulk tag", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const count = DEFAULT_PAGE_SIZE + 2;
+    await uploadPortraits(request, baseURL!, count);
+    const { pins } = pinPageSchema.parse(
+      await (
+        await request.get("/api/pins", { params: { limit: count } })
+      ).json(),
+    );
+    const selectedPins = [
+      { index: 0, tags: ["Portrait", "Texture"] },
+      {
+        index: 1,
+        tags: [
+          "Portrait",
+          ...Array.from(
+            { length: MAX_PIN_TAGS - 1 },
+            (_, index) => `Tag ${index}`,
+          ),
+        ],
+      },
+      { index: 2, tags: ["Portrait"] },
+      { index: DEFAULT_PAGE_SIZE, tags: ["Portrait"] },
+    ].map(({ index, tags }) => ({
+      id: pins[index].id,
+      note: `Pin ${index}`,
+      tags,
+    }));
+    const [alreadyTagged, atLimit, missing, toTag] = selectedPins;
+    const headers = { Origin: baseURL! };
+    for (const { id, note, tags } of selectedPins) {
+      const response = await request.patch(`/api/pins/${id}`, {
+        headers,
+        data: { note, tags },
+      });
+      expect(response.ok()).toBe(true);
+    }
+
+    const cursors: (string | null)[] = [];
+    const batches: ReturnType<typeof bulkTagSchema.parse>[] = [];
+    page.on("request", (outgoing) => {
+      const url = new URL(outgoing.url());
+      if (url.pathname === "/api/pins" && outgoing.method() === "GET") {
+        cursors.push(url.searchParams.get("cursor"));
+      }
+      if (url.pathname === "/api/pins/bulk-tag") {
+        batches.push(bulkTagSchema.parse(outgoing.postDataJSON()));
+      }
+    });
+    await page.route(
+      "**/api/pins/bulk-tag",
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: {
+            error: {
+              code: "storage_unavailable",
+              message: "Try applying this tag again.",
+            },
+          },
+        }),
+      { times: 1 },
+    );
+    await page.goto("/");
+
+    const select = page.getByRole("button", {
+      name: "Select pins",
+      exact: true,
+    });
+    const selectionTile = (note: string) =>
+      page.getByRole("button", { name: `Select pin: ${note}`, exact: true });
+    await select.tap();
+    await selectionTile(alreadyTagged.note).tap();
+    await selectionTile(atLimit.note).press("Space");
+    await selectionTile(missing.note).tap();
+    await expect(selectionTile(atLimit.note)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(cursors).toEqual([null]);
+
+    // Deleting from the first page must not skip the first pin on the next page.
+    expect(
+      (await request.delete(`/api/pins/${missing.id}`, { headers })).status(),
+    ).toBe(204);
+    await page
+      .getByRole("button", { name: "Load more" })
+      .scrollIntoViewIfNeeded();
+    await selectionTile(toTag.note).tap();
+    await expect(
+      page.getByRole("status").filter({ hasText: "4 selected" }),
+    ).toBeVisible();
+    expect(cursors).toEqual([null, expect.any(String)]);
+    const requestsBeforeBatch = cursors.length;
+
+    const sidebar = page.getByRole("button", { name: "Toggle sidebar" });
+    await sidebar.tap();
+    const nav = page.getByRole("navigation", { name: "Filter by tag" });
+    const choose = nav.getByRole("button", {
+      name: "Add tag to selected pins",
+      exact: true,
+    });
+    await choose.tap();
+    const bulk = page.getByRole("dialog", { name: "Add tag to selected pins" });
+    const search = bulk.getByRole("searchbox", { name: "Search tags" });
+    await expect(search).toBeFocused();
+    await expect(
+      bulk.getByRole("button", { name: "Portrait On all selected pins" }),
+    ).toBeDisabled();
+    await search.fill("texture");
+    await expect(
+      bulk.getByRole("button", { name: "Texture On 1 of 4 selected pins" }),
+    ).toBeVisible();
+    await bulk.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(choose).toBeFocused();
+
+    await nav
+      .getByRole("button", {
+        name: "Add Texture to selected pins",
+        exact: true,
+      })
+      .tap();
+    await expect(nav.getByRole("alert")).toHaveText(
+      "Try applying this tag again.",
+    );
+    await nav.getByRole("button", { name: "Retry tag" }).tap();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Added to 1 pin." }),
+    ).toHaveText(
+      "Added to 1 pin. 1 already had this tag. 1 at the tag limit. 1 no longer available.",
+    );
+    await expect(
+      page.getByRole("status").filter({ hasText: "3 selected" }),
+    ).toBeVisible();
+    const batch = {
+      pinIds: selectedPins.map(({ id }) => id),
+      label: "Texture",
+    };
+    expect(batches).toEqual([batch, batch]);
+    expect(cursors).toHaveLength(requestsBeforeBatch);
+    const tagged = pinPageSchema.parse(
+      await (await request.get("/api/pins?tag=texture")).json(),
+    );
+    expect(tagged.pins.map(({ id }) => id)).toEqual([
+      alreadyTagged.id,
+      toTag.id,
+    ]);
+
+    const filter = nav.getByRole("button", { name: "Texture", exact: true });
+    await expect(filter).toHaveAccessibleDescription("2 pins");
+    await filter.tap();
+    await expect(select).toBeVisible();
+    await sidebar.tap();
+    await select.tap();
+    await selectionTile(toTag.note).tap();
+    await page.goBack();
+    await expect(select).toBeVisible();
   });
 });

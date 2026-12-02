@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { normalizeTag, tagLabelSchema, type Tag } from "../../shared/api";
+import controls from "./Controls.module.css";
 import styles from "./TagPicker.module.css";
 
 type Props = {
@@ -52,6 +53,7 @@ export function TagPicker({
     <div className={styles.picker}>
       <input
         ref={input}
+        className={controls.field}
         type="search"
         aria-label="Search tags"
         placeholder="Search tags"

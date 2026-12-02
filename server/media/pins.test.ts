@@ -18,7 +18,9 @@ import {
 import { ApiFailure, type ResolveImport } from "../contracts";
 import { openDatabase } from "../db";
 import type { ImageStorage } from "../storage";
-import { createPinRoutes, LocalStorage, recoverPinMedia } from "./index";
+import { createPinRoutes, LocalStorage } from "./index";
+import { createPinMedia } from "./service";
+import { PinStore } from "./store";
 
 function appFor(
   db: Database,
@@ -27,7 +29,9 @@ function appFor(
     throw new Error("This test only exercises file uploads.");
   },
 ) {
-  return new Hono()
+  const store = new PinStore(db);
+  const media = createPinMedia({ store, storage, resolveImport });
+  const app = new Hono()
     .onError((error, c) => {
       if (error instanceof ApiFailure) {
         return c.json(
@@ -40,7 +44,8 @@ function appFor(
         500,
       );
     })
-    .route("/api", createPinRoutes({ db, storage, resolveImport }));
+    .route("/api", createPinRoutes({ store, media }));
+  return { app, media };
 }
 
 function testData() {
@@ -100,7 +105,7 @@ function edit(app: Hono, id: string, patch: PinUpdate) {
 test("uploads original JPEG bytes and offers oriented AVIF thumbnails after restart", async () => {
   const data = testData();
   try {
-    const app = appFor(data.db, data.local);
+    const { app } = appFor(data.db, data.local);
     const bytes = await jpeg(800, 400);
     const sourceUrl = "https://example.com/art";
     const result = await upload(app, bytes, { sourceUrl });
@@ -116,7 +121,7 @@ test("uploads original JPEG bytes and offers oriented AVIF thumbnails after rest
     });
 
     data.restart();
-    const reopened = appFor(data.db, data.local);
+    const { app: reopened } = appFor(data.db, data.local);
     const page = pinPageSchema.parse(
       await (await reopened.request("/api/pins")).json(),
     );
@@ -157,7 +162,7 @@ test("uploads original JPEG bytes and offers oriented AVIF thumbnails after rest
 test("uses both tags for filtering across stable cursor pages and rolls back a failed edit", async () => {
   const data = testData();
   try {
-    const app = appFor(data.db, data.local);
+    const { app } = appFor(data.db, data.local);
     const bytes = await jpeg();
     const pins: Pin[] = [];
     for (let i = 0; i < 4; i++) {
@@ -239,7 +244,7 @@ test("uses both tags for filtering across stable cursor pages and rolls back a f
 test("bulk tagging is additive and retryable, with per-pin outcomes and transactional rollback", async () => {
   const data = testData();
   try {
-    const app = appFor(data.db, data.local);
+    const { app } = appFor(data.db, data.local);
     const image = await jpeg();
     const [target, existing, full, deleted] = await Promise.all(
       Array.from({ length: 4 }, async () =>
@@ -350,7 +355,7 @@ test("shares concurrent upload retries and never publishes an in-flight image", 
       stream: (key) => data.local.stream(key),
       remove: (key) => data.local.remove(key),
     };
-    const app = appFor(data.db, storage);
+    const { app, media } = appFor(data.db, storage);
     const bytes = await jpeg();
     const key = crypto.randomUUID();
     const first = upload(app, bytes, { key });
@@ -360,7 +365,7 @@ test("shares concurrent upload retries and never publishes an in-flight image", 
         await (await app.request("/api/pins")).json(),
       );
       expect(board.pins).toEqual([]);
-      await recoverPinMedia(data.db, storage);
+      await media.recover();
       expect(data.db.query("SELECT status FROM pins").get()).toEqual({
         status: "pending",
       });
@@ -401,7 +406,7 @@ test("recovers interrupted writes and deletes from the SQLite journal after rest
         throw new Error("simulate storage still offline");
       },
     };
-    const app = appFor(data.db, storage);
+    const { app } = appFor(data.db, storage);
     const key = crypto.randomUUID();
     const bytes = await jpeg();
     const failed = await upload(app, bytes, { key });
@@ -419,8 +424,9 @@ test("recovers interrupted writes and deletes from the SQLite journal after rest
     });
 
     data.restart();
-    const recovery = recoverPinMedia(data.db, data.local);
-    expect(recoverPinMedia(data.db, data.local)).toBe(recovery);
+    const { media } = appFor(data.db, data.local);
+    const recovery = media.recover();
+    expect(media.recover()).toBe(recovery);
     await recovery;
     expect(data.db.query("SELECT id FROM media").all()).toEqual([]);
     expect(readdirSync(data.directory)).toEqual([]);
@@ -434,7 +440,7 @@ test("recovers interrupted writes and deletes from the SQLite journal after rest
         await data.local.remove(object);
       },
     };
-    const reopened = appFor(data.db, deleteStorage);
+    const { app: reopened } = appFor(data.db, deleteStorage);
     const saved = await upload(reopened, bytes, { key });
     expect(saved.status).toBe(201);
     const pin = pinSchema.parse(await saved.json());
@@ -456,11 +462,11 @@ test("recovers interrupted writes and deletes from the SQLite journal after rest
     expect(readdirSync(data.directory)).toHaveLength(2);
 
     data.restart();
-    await recoverPinMedia(data.db, data.local);
+    const { app: restored, media: restoredMedia } = appFor(data.db, data.local);
+    await restoredMedia.recover();
     expect(data.db.query("SELECT id FROM media").all()).toEqual([]);
     expect(data.db.query("SELECT id FROM pins").all()).toEqual([]);
     expect(readdirSync(data.directory)).toEqual([]);
-    const restored = appFor(data.db, data.local);
     const lateRetry = await upload(restored, bytes, { key });
     expect(lateRetry.status).toBe(409);
     expect(apiErrorSchema.parse(await lateRetry.json()).error.code).toBe(
@@ -488,7 +494,7 @@ test("serves a saved Spotify image and its source link after the provider become
       importId: crypto.randomUUID(),
       candidateId: crypto.randomUUID(),
     });
-    const app = appFor(data.db, data.local, resolveImport);
+    const { app } = appFor(data.db, data.local, resolveImport);
     const request = {
       method: "POST",
       headers: {
@@ -505,7 +511,7 @@ test("serves a saved Spotify image and its source link after the provider become
 
     providerOnline = false;
     data.restart();
-    const reopened = appFor(data.db, data.local, resolveImport);
+    const { app: reopened } = appFor(data.db, data.local, resolveImport);
     const replayed = await reopened.request("/api/pins", request);
     expect(replayed.status).toBe(200);
     expect(pinSchema.parse(await replayed.json())).toEqual(pin);

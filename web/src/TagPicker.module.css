@@ -6,13 +6,7 @@
 }
 
 .picker input {
-  inline-size: 100%;
-  min-block-size: var(--control-height);
-  padding: 0.3rem 0.55rem;
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  color: var(--ink);
-  background: var(--field);
+  padding-block: 0.3rem;
 }
 
 .picker p {
@@ -85,10 +79,4 @@
 .message button {
   color: var(--link);
   text-decoration: underline;
-}
-
-@media (pointer: coarse) {
-  .picker input {
-    font-size: 1rem;
-  }
 }

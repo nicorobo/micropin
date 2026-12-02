@@ -1,5 +1,5 @@
 import type { Provider } from "../../shared/api";
-import styles from "./Board.module.css";
+import styles from "./SourceLink.module.css";
 
 type Props = { url: string; provider?: Provider | null };
 

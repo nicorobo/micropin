@@ -5,13 +5,15 @@ export const MAX_IMAGE_PIXELS = 40_000_000;
 export const THUMBNAIL_SIZES = [320, 640] as const;
 export const DEFAULT_PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 60;
+export const MAX_TAG_FILTERS = 20;
 export const MAX_PIN_TAGS = 20;
+export const MAX_NOTE_LENGTH = 10_000;
 
 const id = z.uuid();
 const timestamp = z.iso.datetime();
 const dimension = z.number().int().positive();
 const apiPath = z.string().regex(/^\/api\/(?:media|imports)\/[a-z0-9/-]+$/i);
-const note = z.string().max(10_000);
+const note = z.string().max(MAX_NOTE_LENGTH);
 export const sourceUrlSchema = z
   .url({ protocol: /^https?$/ })
   .max(2048)
@@ -86,7 +88,7 @@ export const pageQuerySchema = z.object({
     .min(1)
     .max(MAX_PAGE_SIZE)
     .default(DEFAULT_PAGE_SIZE),
-  tags: z.array(tagNameSchema).max(20).default([]),
+  tags: z.array(tagNameSchema).max(MAX_TAG_FILTERS).default([]),
 });
 const tagChangesSchema = z
   .object({

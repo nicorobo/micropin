@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  MAX_NOTE_LENGTH,
   MAX_PIN_TAGS,
   normalizeTag,
   type Pin,
@@ -9,7 +10,10 @@ import { errorMessage } from "./api";
 import { SourceLink } from "./SourceLink";
 import { TagPicker } from "./TagPicker";
 import type { PinEditor } from "./usePinAutosave";
-import styles from "./Board.module.css";
+import controls from "./Controls.module.css";
+import feedback from "./Feedback.module.css";
+import modal from "./Modal.module.css";
+import styles from "./PinDetails.module.css";
 
 type Props = {
   pin: Pin;
@@ -83,7 +87,7 @@ export function PinDetails({
           </span>
           <button
             type="button"
-            className={styles.secondaryButton}
+            className={controls.secondaryButton}
             aria-pressed={actual}
             onClick={() => setActual(!actual)}
           >
@@ -91,16 +95,22 @@ export function PinDetails({
           </button>
         </div>
       </section>
-      <div className={styles.detailFields}>
+      <div className={modal.body}>
         {pin.sourceUrl && (
           <SourceLink url={pin.sourceUrl} provider={pin.provider} />
         )}
-        <fieldset disabled={deleting}>
-          <label htmlFor="pin-note">Note</label>
+        <fieldset
+          className={`${controls.fieldset} ${controls.fieldGroup}`}
+          disabled={deleting}
+        >
+          <label className={controls.fieldLabel} htmlFor="pin-note">
+            Note
+          </label>
           <textarea
+            className={`${controls.field} ${styles.note}`}
             id="pin-note"
             rows={4}
-            maxLength={10_000}
+            maxLength={MAX_NOTE_LENGTH}
             value={note}
             placeholder="Add a note"
             onChange={(event) => editor.setNote(event.target.value)}
@@ -110,7 +120,7 @@ export function PinDetails({
               id={labelId}
               ref={tagLabel}
               tabIndex={-1}
-              className={styles.fieldLabel}
+              className={controls.fieldLabel}
             >
               Tags
             </p>
@@ -145,7 +155,7 @@ export function PinDetails({
               }}
             />
             {tags.length >= MAX_PIN_TAGS && (
-              <p className={styles.muted}>
+              <p className={feedback.muted}>
                 Each pin can have up to {MAX_PIN_TAGS} tags.
               </p>
             )}
@@ -153,12 +163,12 @@ export function PinDetails({
         </fieldset>
         {error && !deleting && (
           <div>
-            <p className={styles.error} role="alert">
+            <p className={feedback.error} role="alert">
               {error}
             </p>
             <button
               type="button"
-              className={styles.textButton}
+              className={controls.textButton}
               onClick={editor.retry}
             >
               Retry save
@@ -166,7 +176,7 @@ export function PinDetails({
           </div>
         )}
         <p
-          className={styles.muted}
+          className={feedback.muted}
           role="status"
           hidden={!deleting && (status === "idle" || status === "failed")}
         >
@@ -178,19 +188,19 @@ export function PinDetails({
         </p>
         <div className={styles.deleteArea}>
           {deleteError && (
-            <p className={styles.error} role="alert">
+            <p className={feedback.error} role="alert">
               {deleteError}
             </p>
           )}
           {confirmDelete && (
             <div className={styles.deletePrompt}>
               <p>Delete this image and its note and tags?</p>
-              <div className={styles.actions}>
+              <div className={modal.actions}>
                 <button
                   type="button"
                   ref={cancelDelete}
                   disabled={deleting}
-                  className={styles.secondaryButton}
+                  className={controls.secondaryButton}
                   onClick={() => {
                     setConfirmDelete(false);
                     setDeleteError("");
@@ -201,7 +211,7 @@ export function PinDetails({
                 </button>
                 <button
                   type="button"
-                  className={styles.dangerButton}
+                  className={controls.dangerButton}
                   disabled={deleting}
                   onClick={() => void remove()}
                 >
@@ -213,7 +223,7 @@ export function PinDetails({
           <button
             type="button"
             ref={deleteButton}
-            className={styles.textButton}
+            className={controls.textButton}
             hidden={confirmDelete}
             disabled={deleting}
             onClick={() => setConfirmDelete(true)}

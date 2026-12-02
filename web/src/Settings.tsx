@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { getTheme, setTheme, themeNames, themes } from "./theme";
-import boardStyles from "./Board.module.css";
+import controls from "./Controls.module.css";
 import styles from "./Settings.module.css";
 
 export function Settings() {
@@ -56,7 +56,7 @@ export function Settings() {
     >
       <button
         ref={trigger}
-        className={`${boardStyles.chip} ${styles.trigger}`}
+        className={`${controls.rowButton} ${styles.trigger}`}
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
@@ -118,7 +118,7 @@ export function Settings() {
             <button
               key={option}
               type="button"
-              className={boardStyles.chip}
+              className={controls.rowButton}
               role="menuitemradio"
               aria-checked={theme === option}
               tabIndex={-1}

@@ -7,6 +7,7 @@ export default defineConfig({
   outputDir: "test-results/connected",
   testDir: "./e2e",
   testMatch: "**/connected.pw.ts",
+  workers: 1,
   use: { baseURL, trace: "retain-on-failure" },
   webServer: {
     command: "bun e2e/fixture-server.ts",

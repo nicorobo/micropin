@@ -467,6 +467,51 @@ test("coalesces edits during a PATCH and keeps the draft and focused input throu
   ).toBeVisible();
 });
 
+test("uses the refreshed pin when reopening a saved editor and editing again", async ({
+  page,
+}) => {
+  const pin = makePin(1);
+  const fixture = await useBoardFixture(page, { pins: [pin] });
+  await page.clock.install();
+  await page.goto("/");
+  await tileButton(page).click();
+  const detail = page.getByRole("dialog", { name: "Pin details" });
+  const note = detail.getByRole("textbox", { name: "Note" });
+  await note.fill("Saved here");
+  await page.clock.fastForward(400);
+  await expect(detail.getByRole("status")).toHaveText("Changes saved.");
+  await detail.getByRole("button", { name: "Close", exact: true }).click();
+
+  const updated = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/pins/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        note: "Saved elsewhere",
+        tags: ["Portrait", "New reference"],
+      }),
+    });
+    return response.ok;
+  }, pin.id);
+  expect(updated).toBe(true);
+  await page.getByRole("button", { name: "Portrait", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Open pin: Saved elsewhere", exact: true })
+    .click();
+  await expect(note).toHaveValue("Saved elsewhere");
+  const newestTag = detail.getByRole("button", {
+    name: "Remove tag New reference",
+  });
+  await newestTag.click();
+  await expect
+    .poll(() => fixture.updates.at(-1))
+    .toEqual({
+      id: pin.id,
+      data: { tagChanges: { add: [], remove: ["new reference"] } },
+    });
+  await expect(note).toHaveValue("Saved elsewhere");
+});
+
 test("flushes a note on backdrop dismissal and saves independently while another pin is open", async ({
   page,
 }) => {

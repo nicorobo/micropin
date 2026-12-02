@@ -1,0 +1,71 @@
+.filters {
+  display: grid;
+}
+
+.filterRow {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.filterRow + .filterRow {
+  margin-block-start: -1px;
+}
+
+.tagCount {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 85%, var(--surface));
+  font-variant-numeric: tabular-nums;
+}
+
+.filterRow > button[aria-pressed="true"] .tagCount {
+  color: var(--muted);
+}
+
+.tagPlus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-inline-start: 0;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.tagPlus:not([aria-disabled="true"]):hover {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+
+.tagPlus[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.filterRow > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.tagFeedback {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.tagFeedback [role="alert"] {
+  color: var(--error);
+}

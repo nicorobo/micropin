@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
-import { MAX_IMAGE_BYTES } from "../../shared/api";
+import { MAX_IMAGE_BYTES, type Pin } from "../../shared/api";
 import { BoardApiError, errorMessage, uploadPin } from "./api";
 
 type Upload = { key: string; file: File; sourceUrl?: string };
-type UploadStatus = Upload & { error?: string; retryable?: boolean };
+export type UploadStatus = Upload & { error?: string; retryable?: boolean };
 
-export function useUploads(onSave: (file: File) => void) {
+export function useUploads(onSave: (file: File, pin: Pin) => void) {
   const [jobs, setJobs] = useState<UploadStatus[]>([]);
   const pending = useRef<Upload[]>([]);
   const running = useRef(false);
@@ -18,9 +18,9 @@ export function useUploads(onSave: (file: File) => void) {
       while (upload) {
         const { key, file, sourceUrl } = upload;
         try {
-          await uploadPin(file, key, sourceUrl);
+          const pin = await uploadPin(file, key, sourceUrl);
           setJobs((current) => current.filter((item) => item.key !== key));
-          onSave(file);
+          onSave(file, pin);
         } catch (error) {
           const retryable = !(
             error instanceof BoardApiError &&

@@ -1,0 +1,10 @@
+.sourceLink {
+  width: fit-content;
+  font-size: 0.9rem;
+  font-weight: 630;
+  text-underline-offset: 0.2rem;
+}
+
+.sourceLink:hover {
+  text-decoration: underline;
+}

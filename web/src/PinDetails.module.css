@@ -1,0 +1,135 @@
+.detailLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(17rem, 1fr);
+}
+
+.detailMedia {
+  min-width: 0;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border-right: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.detailCanvas {
+  display: grid;
+  place-items: center;
+  min-height: 9rem;
+  border-radius: 0.25rem;
+  background: var(--canvas);
+}
+
+.detailCanvas img {
+  display: block;
+  max-width: 100%;
+  max-height: min(60dvh, 45rem);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.actualSize {
+  display: block;
+  max-height: min(60dvh, 45rem);
+  overflow: auto;
+}
+
+.actualSize img {
+  max-width: none;
+  max-height: none;
+}
+
+.imageToolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-content: space-between;
+  margin-top: 0.7rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.tagFields {
+  display: grid;
+  gap: 0.45rem;
+  margin-block: 0.5rem;
+}
+
+.note {
+  resize: vertical;
+  min-height: 4rem;
+  line-height: 1.5;
+}
+
+.editableTags {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.editableTags li {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  padding-left: 0.55rem;
+  border: 1px solid var(--selected-border);
+  border-radius: var(--control-radius);
+  color: var(--selected-ink);
+  background: var(--selected-background);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.editableTags button {
+  flex: none;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 0;
+  color: var(--selected-ink);
+  background: transparent;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.editableTags button:hover {
+  background: var(--control-hover);
+}
+
+.deleteArea {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.deleteArea > button,
+.deletePrompt p {
+  color: var(--error);
+}
+
+.deletePrompt p {
+  margin-bottom: 0.7rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 680px) {
+  .detailLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detailMedia {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .detailCanvas img,
+  .actualSize {
+    max-height: 43dvh;
+  }
+
+  .actualSize img {
+    max-height: none;
+  }
+}

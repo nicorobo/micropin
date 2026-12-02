@@ -9,11 +9,11 @@ import { openDatabase } from "../server/db";
 import { createImportService, type ImportFetch } from "../server/imports";
 import { createPinRoutes, LocalStorage } from "../server/media";
 import { validateImage } from "../server/media/image";
+import { createPinMedia } from "../server/media/service";
+import { PinStore } from "../server/media/store";
 
 const port = Number(process.env.MICROPIN_CONNECTED_PORT ?? 4319);
 const directory = await mkdtemp(join(tmpdir(), "micropin-browser-"));
-const db = openDatabase(join(directory, "fixture.sqlite"));
-const storage = new LocalStorage(join(directory, "images"));
 const jpg = new Uint8Array(
   await sharp({
     create: { width: 800, height: 1100, channels: 3, background: "#354b54" },
@@ -29,9 +29,11 @@ const png = new Uint8Array(
     .toBuffer(),
 );
 const encoder = new TextEncoder();
-let spotifyOnline = true;
 
-const fixtureFetch: ImportFetch = async (url) => {
+async function fixtureFetch(
+  url: URL,
+  spotifyOnline: boolean,
+): ReturnType<ImportFetch> {
   const response = (
     contentType: string,
     body: string | Uint8Array<ArrayBuffer>,
@@ -90,31 +92,62 @@ const fixtureFetch: ImportFetch = async (url) => {
     "import_unavailable",
     "The fixture provider is unavailable.",
   );
-};
+}
 
-const imports = createImportService({ fetch: fixtureFetch, validateImage });
-const app = createApp({
-  port,
-  importRoutes: imports.routes,
-  pinRoutes: createPinRoutes({ db, storage, resolveImport: imports.resolve }),
-});
+function createFixture() {
+  const root = join(directory, crypto.randomUUID());
+  const db = openDatabase(join(root, "fixture.sqlite"));
+  const storage = new LocalStorage(join(root, "images"));
+  let spotifyOnline = true;
+  const imports = createImportService({
+    fetch: (url) => fixtureFetch(url, spotifyOnline),
+    validateImage,
+  });
+  const store = new PinStore(db);
+  const media = createPinMedia({
+    store,
+    storage,
+    resolveImport: imports.resolve,
+  });
+  const app = createApp({
+    port,
+    importRoutes: imports.routes,
+    pinRoutes: createPinRoutes({ store, media }),
+  });
+  return {
+    db,
+    app,
+    disconnectSpotify: () => {
+      spotifyOnline = false;
+    },
+  };
+}
+
+let fixture = createFixture();
+// Keep previous databases open until the server has drained their requests.
+const fixtures = [fixture];
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
   maxRequestBodySize: MAX_IMAGE_BYTES + 64 * 1024,
   fetch(request) {
-    if (
-      request.method === "POST" &&
-      new URL(request.url).pathname === "/__test/spotify/offline"
-    ) {
-      spotifyOnline = false;
-      return new Response(null, { status: 204 });
+    if (request.method === "POST") {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/__test/reset") {
+        fixture = createFixture();
+        fixtures.push(fixture);
+        return new Response(null, { status: 204 });
+      }
+      if (pathname === "/__test/spotify/offline") {
+        fixture.disconnectSpotify();
+        return new Response(null, { status: 204 });
+      }
     }
-    return app.fetch(request);
+    return fixture.app.fetch(request);
   },
 });
 process.once("SIGTERM", async () => {
   await server.stop();
-  db.close();
+  for (const { db } of fixtures) db.close();
   await rm(directory, { recursive: true, force: true });
 });

@@ -139,7 +139,6 @@ type Options = {
   pageSize?: number;
   failUpload?: string;
   failUpdate?: boolean;
-  failBulkTag?: boolean;
   failDelete?: boolean;
   failCandidate?: boolean;
   beforeUpdate?: (update: Update, attempt: number) => Promise<void>;
@@ -147,9 +146,9 @@ type Options = {
 
 export async function useBoardFixture(page: Page, options: Options = {}) {
   const pins = [...(options.pins ?? [])];
+  let nextPinIndex = 1000;
   let failUpload = options.failUpload;
   let failUpdate = options.failUpdate;
-  let failBulkTag = options.failBulkTag;
   let failDelete = options.failDelete;
   let failCandidate = options.failCandidate;
   let inspectionCount = 0;
@@ -169,6 +168,18 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
     const name = normalizeTag(label);
     if (!labels.has(name)) labels.set(name, label);
     return { name, label: labels.get(name)! };
+  }
+  function createPin(fields: Partial<Pin>) {
+    const now = new Date().toISOString();
+    const pin = makePin(nextPinIndex++, {
+      createdAt: now,
+      updatedAt: now,
+      note: "",
+      tags: [],
+      ...fields,
+    });
+    pins.unshift(pin);
+    return pin;
   }
   const deletions: string[] = [];
   const inspectionRequests: string[] = [];
@@ -219,13 +230,6 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
     if (resource === "pins" && id === "bulk-tag" && method === "POST") {
       const { pinIds, label } = bulkTagSchema.parse(request.postDataJSON());
       bulkTags.push({ pinIds, label });
-      if (failBulkTag) {
-        failBulkTag = false;
-        return route.fulfill({
-          status: 503,
-          json: failure("storage_unavailable", "Try applying this tag again."),
-        });
-      }
       const name = normalizeTag(label);
       const results = [...new Set(pinIds)].map(
         (id): BulkTagResponse["results"][number] => {
@@ -268,11 +272,10 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
             ),
           });
         }
-        const pin = makePin(1000 + pins.length, {
+        const pin = createPin({
           note: filename ?? "",
           sourceUrl: sourceUrl ?? null,
         });
-        pins.unshift(pin);
         return route.fulfill({ status: 201, json: pin });
       }
 
@@ -296,12 +299,7 @@ export async function useBoardFixture(page: Page, options: Options = {}) {
       }
       const incoming = inspectionRequests.at(-1) ?? null;
       const provider = incoming?.includes("spotify.com") ? "spotify" : "web";
-      const pin = makePin(2000 + pins.length, {
-        note: "",
-        sourceUrl: incoming,
-        provider,
-      });
-      pins.unshift(pin);
+      const pin = createPin({ sourceUrl: incoming, provider });
       return route.fulfill({ status: 201, json: pin });
     }
 

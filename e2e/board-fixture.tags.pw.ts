@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { MAX_PIN_TAGS } from "../shared/api";
 import { makePin, useBoardFixture } from "./board-fixture";
 
 test("picks an existing tag immediately and finds normalized matches by keyboard", async ({
@@ -120,116 +119,72 @@ test("preserves queued detail tag edits when bulk tagging the same pin", async (
   }
 });
 
-test.describe("bulk tagging on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+test("clears a delayed bulk-tag failure when the selection changes", async ({
+  page,
+}) => {
+  const oldPin = makePin(0, {
+    note: "Old selection",
+    tags: [{ name: "portrait", label: "Portrait" }],
+  });
+  const newPin = makePin(1, {
+    note: "New selection",
+    tags: [{ name: "texture", label: "Texture" }],
+  });
+  const fixture = await useBoardFixture(page, { pins: [oldPin, newPin] });
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/pins/bulk-tag",
+    async (route) => {
+      started.resolve();
+      await finish.promise;
+      await route.fulfill({
+        status: 503,
+        json: {
+          error: { code: "storage_unavailable", message: "Try again." },
+        },
+      });
+    },
+    { times: 1 },
+  );
 
-  test("selects across pages, retries a batch, and reports each outcome", async ({
-    page,
-  }) => {
-    const portrait = { name: "portrait", label: "Portrait" };
-    const texture = { name: "texture", label: "Texture" };
-    const pins = Array.from({ length: 22 }, (_, index) =>
-      makePin(index, { note: `Pin ${index}`, tags: [portrait] }),
-    );
-    pins[0].tags.push(texture);
-    pins[1].tags = [
-      portrait,
-      ...Array.from({ length: MAX_PIN_TAGS - 1 }, (_, index) => ({
-        name: `tag ${index}`,
-        label: `Tag ${index}`,
-      })),
-    ];
-    const fixture = await useBoardFixture(page, {
-      pins,
-      pageSize: 16,
-      failBulkTag: true,
-    });
+  try {
     await page.goto("/");
     const select = page.getByRole("button", {
       name: "Select pins",
       exact: true,
     });
-    const selectionTile = (index: number) =>
-      page.getByRole("button", {
-        name: `Select pin: Pin ${index}`,
-        exact: true,
-      });
-    await select.tap();
-    await selectionTile(0).tap();
-    await selectionTile(1).press("Space");
-    await selectionTile(2).tap();
-    await expect(selectionTile(1)).toHaveAttribute("aria-pressed", "true");
+    const sidebar = page.getByRole("navigation", { name: "Filter by tag" });
+    await select.click();
     await page
-      .getByRole("button", { name: "Load more" })
-      .scrollIntoViewIfNeeded();
-    await selectionTile(19).tap();
-    await expect(
-      page.getByRole("status").filter({ hasText: "4 selected" }),
-    ).toBeVisible();
-    expect(fixture.queries.some(({ cursor }) => cursor !== null)).toBe(true);
-    const queries = fixture.queries.length;
-    await page.evaluate(
-      async (id) => void (await fetch(`/api/pins/${id}`, { method: "DELETE" })),
-      pins[2].id,
-    );
+      .getByRole("button", { name: "Select pin: Old selection" })
+      .click();
+    await sidebar
+      .getByRole("button", { name: "Add Texture to selected pins" })
+      .click();
+    await started.promise;
 
-    const sidebar = page.getByRole("button", { name: "Toggle sidebar" });
-    await sidebar.tap();
-    const nav = page.getByRole("navigation", { name: "Filter by tag" });
-    const choose = nav.getByRole("button", {
-      name: "Add tag to selected pins",
-      exact: true,
+    await sidebar.getByRole("button", { name: "Texture", exact: true }).click();
+    await select.click();
+    await page
+      .getByRole("button", { name: "Select pin: New selection" })
+      .click();
+    const add = sidebar.getByRole("button", {
+      name: "Add Portrait to selected pins",
     });
-    await choose.tap();
-    const bulk = page.getByRole("dialog", { name: "Add tag to selected pins" });
-    const search = bulk.getByRole("searchbox", { name: "Search tags" });
-    await expect(search).toBeFocused();
-    await expect(
-      bulk.getByRole("button", { name: "Portrait On all selected pins" }),
-    ).toBeDisabled();
-    await search.fill("texture");
-    await expect(
-      bulk.getByRole("button", { name: "Texture On 1 of 4 selected pins" }),
-    ).toBeVisible();
-    await bulk.getByRole("button", { name: "Close", exact: true }).tap();
-    await expect(choose).toBeFocused();
+    await expect(add).toBeDisabled();
+    finish.resolve();
 
-    await nav
-      .getByRole("button", {
-        name: "Add Texture to selected pins",
-        exact: true,
-      })
-      .tap();
-    await expect(nav.getByRole("alert")).toHaveText(
-      "Try applying this tag again.",
-    );
-    await nav.getByRole("button", { name: "Retry tag" }).tap();
+    await expect(add).toBeEnabled();
     await expect(
-      page.getByRole("status").filter({ hasText: "Added to 1 pin." }),
-    ).toHaveText(
-      "Added to 1 pin. 1 already had this tag. 1 at the tag limit. 1 no longer available.",
-    );
-    await expect(
-      page.getByRole("status").filter({ hasText: "3 selected" }),
-    ).toBeVisible();
-    expect(fixture.bulkTags).toEqual(
-      Array(2).fill({
-        pinIds: [pins[0].id, pins[1].id, pins[2].id, pins[19].id],
-        label: "Texture",
-      }),
-    );
-    expect(fixture.queries).toHaveLength(queries);
-
-    const filter = page
-      .getByRole("navigation", { name: "Filter by tag" })
-      .getByRole("button", { name: "Texture", exact: true });
-    await expect(filter).toHaveAccessibleDescription("2 pins");
-    await filter.tap();
-    await expect(select).toBeVisible();
-    await sidebar.tap();
-    await select.tap();
-    await selectionTile(19).tap();
-    await page.goBack();
-    await expect(select).toBeVisible();
-  });
+      sidebar.getByRole("button", { name: "Retry tag" }),
+    ).toHaveCount(0);
+    await add.click();
+    await expect(sidebar.getByRole("status")).toHaveText("Added to 1 pin.");
+    expect(fixture.bulkTags).toEqual([
+      { pinIds: [newPin.id], label: "Portrait" },
+    ]);
+  } finally {
+    finish.resolve();
+  }
 });

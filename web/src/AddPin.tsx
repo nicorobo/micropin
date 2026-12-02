@@ -3,15 +3,19 @@ import {
   imageMimeSchema,
   sourceUrlSchema,
   type InspectResponse,
+  type Pin,
 } from "../../shared/api";
 import { BoardApiError, errorMessage, inspectLink, saveCandidate } from "./api";
 import { SourceLink } from "./SourceLink";
-import styles from "./Board.module.css";
+import controls from "./Controls.module.css";
+import feedback from "./Feedback.module.css";
+import modal from "./Modal.module.css";
+import styles from "./AddPin.module.css";
 
 type Props = {
   initialUrl?: string;
   onUpload: (files: File[], sourceUrl?: string) => void;
-  onSaved: () => void;
+  onSaved: (pin: Pin) => void;
 };
 
 export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
@@ -76,8 +80,8 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
     setSaving(true);
     setFailure("");
     try {
-      await saveCandidate(inspection.importId, candidateId, key);
-      onSaved();
+      const pin = await saveCandidate(inspection.importId, candidateId, key);
+      onSaved(pin);
     } catch (error) {
       if (error instanceof BoardApiError && error.code === "import_expired")
         setExpired(true);
@@ -101,7 +105,7 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
   const showLinkResult = source && !inspecting;
 
   return (
-    <div className={styles.addBody}>
+    <div className={modal.body}>
       <input
         type="file"
         accept={imageMimeSchema.options.join(",")}
@@ -120,7 +124,7 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
             <p>JPEG, PNG, WebP, or AVIF</p>
           </div>
           <button
-            className={styles.secondaryButton}
+            className={controls.secondaryButton}
             type="button"
             onClick={() => fileInput.current?.click()}
           >
@@ -129,16 +133,19 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
         </div>
       )}
       <form
-        className={styles.linkForm}
+        className={controls.fieldGroup}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void inspect(url);
         }}
       >
-        <label htmlFor="pin-link">Link URL</label>
+        <label className={controls.fieldLabel} htmlFor="pin-link">
+          Link URL
+        </label>
         <div className={styles.linkInputRow}>
           <input
+            className={controls.field}
             id="pin-link"
             name="url"
             type="url"
@@ -152,7 +159,7 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
           />
           <button
             type="submit"
-            className={styles.secondaryButton}
+            className={controls.secondaryButton}
             disabled={!url.trim() || inspecting || saving}
           >
             {expired ? "Preview again" : "Preview link"}
@@ -161,12 +168,12 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
       </form>
 
       {inspecting && (
-        <p role="status" className={styles.muted}>
+        <p role="status" className={feedback.muted}>
           Finding images…
         </p>
       )}
       {failure && (
-        <p role="alert" className={styles.error}>
+        <p role="alert" className={feedback.error}>
           {failure}
         </p>
       )}
@@ -179,10 +186,10 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
           </header>
           {inspection?.candidates.length ? (
             <fieldset
-              className={styles.candidateField}
+              className={controls.fieldset}
               disabled={saving || expired}
             >
-              <legend className={styles.srOnly}>Choose an image</legend>
+              <legend className="sr-only">Choose an image</legend>
               <div
                 className={
                   inspection.candidates.length === 1
@@ -213,14 +220,14 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
             </fieldset>
           ) : (
             !failure && (
-              <p className={styles.muted}>
+              <p className={feedback.muted}>
                 No usable images found. You can attach one to this link.
               </p>
             )
           )}
-          <div className={styles.actions}>
+          <div className={modal.actions}>
             <button
-              className={styles.secondaryButton}
+              className={controls.secondaryButton}
               type="button"
               disabled={saving}
               onClick={() => fileInput.current?.click()}
@@ -229,7 +236,7 @@ export function AddPin({ initialUrl, onUpload, onSaved }: Props) {
             </button>
             {inspection?.candidates.length ? (
               <button
-                className={styles.primaryButton}
+                className={controls.primaryButton}
                 type="button"
                 disabled={!candidateId || saving || expired}
                 onClick={() => void save()}

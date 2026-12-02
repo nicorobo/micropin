@@ -29,7 +29,6 @@ type Save = {
   timer?: ReturnType<typeof setTimeout>;
   failedUpdate?: PinUpdate;
   error: string;
-  saved: boolean;
   deletion?: Promise<void>;
 };
 
@@ -92,16 +91,16 @@ function pendingFields(save: Save): PinUpdate {
   return update;
 }
 
-function statusOf(save?: Save): Status {
-  if (!save) return "idle";
-  if (save.error) return "failed";
-  if (save.inFlight) return "saving";
-  if (save.timer) return "pending";
-  return save.saved ? "saved" : "idle";
+function statusOf(save: Save | undefined, saved: boolean): Status {
+  if (save?.error) return "failed";
+  if (save?.inFlight) return "saving";
+  if (save?.timer) return "pending";
+  return saved ? "saved" : "idle";
 }
 
 export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
   const records = useRef(new Map<string, Save>());
+  const savedPins = useRef(new Set<string>());
   const batchPins = useRef(new Map<string, Promise<void>>());
   const [, render] = useReducer((version: number) => version + 1, 0);
   const savedCallback = useRef(onSaved);
@@ -109,13 +108,10 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
     savedCallback.current = onSaved;
   }, [onSaved]);
 
-  function record(pin: Pin) {
-    let save = records.current.get(pin.id);
-    if (!save) {
-      const values = readDraft(pin);
-      save = { draft: values, acknowledged: values, error: "", saved: false };
-      records.current.set(pin.id, save);
-    }
+  function startDraft(pin: Pin): Save {
+    const values = readDraft(pin);
+    const save = { draft: values, acknowledged: values, error: "" };
+    records.current.set(pin.id, save);
     return save;
   }
 
@@ -128,7 +124,11 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
     )
       return;
     const update = pendingFields(save);
-    if (update.note === undefined && update.tagChanges === undefined) return;
+    if (update.note === undefined && update.tagChanges === undefined) {
+      // Once edits settle, the editor reads committed values from the board.
+      if (!save.timer) records.current.delete(id);
+      return;
+    }
     const parsed = pinUpdateSchema.safeParse(update);
     if (!parsed.success) {
       save.error = "Check the note and tags, then try saving again.";
@@ -136,7 +136,7 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
       return;
     }
 
-    const acknowledged = save.acknowledged;
+    const sentNote = update.note ?? save.acknowledged.note;
     const sentTags = save.draft.tags;
     save.inFlight = updatePin(id, parsed.data)
       .then(
@@ -144,15 +144,12 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
           const latest = save.draft;
           const saved = readDraft(pin);
           save.draft = {
-            note: latest.note === update.note ? saved.note : latest.note,
+            note: latest.note === sentNote ? saved.note : latest.note,
             tags: rebaseTags(saved.tags, changesBetween(sentTags, latest.tags)),
           };
-          save.acknowledged = {
-            note: update.note === undefined ? acknowledged.note : saved.note,
-            tags: saved.tags,
-          };
+          save.acknowledged = saved;
           save.failedUpdate = undefined;
-          save.saved = true;
+          savedPins.current.add(id);
           savedCallback.current(pin, parsed.data);
         },
         (error: unknown) => {
@@ -191,20 +188,27 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
     const save = records.current.get(pin.id);
     return {
       ...(save?.draft ?? readDraft(pin)),
-      status: statusOf(save),
+      status: statusOf(save, savedPins.current.has(pin.id)),
       error: save?.error ?? "",
       deleting: Boolean(save?.deletion),
       setNote: (note) => {
-        const save = record(pin);
-        if (save.deletion || save.draft.note === note) return;
+        const active = records.current.get(pin.id);
+        if (active?.deletion || (active?.draft.note ?? pin.note) === note)
+          return;
+        const save = active ?? startDraft(pin);
         save.draft = { ...save.draft, note };
         clearTimeout(save.timer);
         save.timer = setTimeout(() => flush(pin.id), noteDelay);
         render();
       },
       setTags: (tags) => {
-        const save = record(pin);
-        if (save.deletion || sameTags(save.draft.tags, tags)) return;
+        const active = records.current.get(pin.id);
+        if (
+          active?.deletion ||
+          sameTags((active?.draft ?? readDraft(pin)).tags, tags)
+        )
+          return;
+        const save = active ?? startDraft(pin);
         save.draft = { ...save.draft, tags };
         send(pin.id, save);
         render();
@@ -214,7 +218,7 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
   }
 
   function remove(pin: Pin) {
-    const save = record(pin);
+    const save = records.current.get(pin.id) ?? startDraft(pin);
     if (save.deletion) return save.deletion;
     clearTimeout(save.timer);
     save.timer = undefined;
@@ -223,6 +227,7 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
       .then(
         () => {
           records.current.delete(pin.id);
+          savedPins.current.delete(pin.id);
           render();
         },
         (error: unknown) => {
@@ -252,18 +257,25 @@ export function usePinAutosave(onSaved: (pin: Pin, update: PinUpdate) => void) {
           const save = records.current.get(result.id);
           clearTimeout(save?.timer);
           records.current.delete(result.id);
+          savedPins.current.delete(result.id);
           continue;
         }
         const save = records.current.get(result.pin.id);
         if (!save) continue;
-        const tags = result.pin.tags.map(({ label }) => label);
+        const committed = readDraft(result.pin);
         const pending = changesBetween(
           save.acknowledged.tags,
           save.draft.tags,
           save.failedUpdate?.tagChanges,
         );
-        save.acknowledged = { ...save.acknowledged, tags };
-        save.draft = { ...save.draft, tags: rebaseTags(tags, pending) };
+        const notePending =
+          save.draft.note !== save.acknowledged.note ||
+          save.failedUpdate?.note !== undefined;
+        save.draft = {
+          note: notePending ? save.draft.note : committed.note,
+          tags: rebaseTags(committed.tags, pending),
+        };
+        save.acknowledged = committed;
       }
       return batch;
     } finally {

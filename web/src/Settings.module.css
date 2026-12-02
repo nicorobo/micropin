@@ -12,6 +12,10 @@
   margin-block-start: 0.35rem;
 }
 
+.menu > button + button {
+  margin-block-start: -1px;
+}
+
 .menu > button:focus-visible {
   outline-offset: -3px;
 }

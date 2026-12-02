@@ -1,0 +1,9 @@
+.bulkTagActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  overflow-wrap: anywhere;
+  font-size: var(--control-font-size);
+}

@@ -1,0 +1,29 @@
+.banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.48rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.banner:not(li) {
+  margin-block: 1rem;
+}
+
+.error,
+.muted {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.error {
+  color: var(--error);
+}
+
+.muted {
+  color: var(--muted);
+}
